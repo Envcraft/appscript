@@ -35,15 +35,24 @@ function syncTrackerFormatting() {
     setupListsSheet(listsSheet);
   }
 
-  MONTHS.forEach(monthName => {
-    const sheet = ss.getSheetByName(monthName);
+  MONTHS.forEach((monthName, idx) => {
+    let sheet = ss.getSheetByName(monthName);
+    if (!sheet) {
+      const legacySheet = ss.getSheetByName(LEGACY_MONTH_NAMES[idx]);
+      if (legacySheet) {
+        legacySheet.setName(monthName);
+        sheet = legacySheet;
+      }
+    }
     if (!sheet) return;
     const rowCount = Math.max(sheet.getLastRow(), 1);
     formatSheetColumns(sheet, rowCount);
+    applyColumnWidths(sheet);
     applyStatusFormatting(sheet);
+    trimExtraGrid(sheet, rowCount, COLUMN_WIDTHS.length);
   });
 
-  ss.toast('Synced Lists, fonts, and center alignments.', 'Todo Tracker', 3);
+  ss.toast('Synced Lists, widths, alignments, and trimmed extra cells.', 'Todo Tracker', 3);
 }
 
 /**
@@ -73,6 +82,7 @@ function setupListsSheet(sheet) {
 
   sheet.getRange(1, 1, STATUS_OPTIONS.length + 1, 1)
     .setFontFamily(FONT_FAMILY)
+    .setFontSize(FONT_SIZE)
     .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
 
   sheet.setColumnWidth(1, 160);
@@ -116,7 +126,7 @@ function setupMonthSheet(sheet, year, monthIndex) {
     .setBackground(COLORS.navy)
     .setFontColor(COLORS.white)
     .setFontWeight('bold')
-    .setHorizontalAlignment('left')
+    .setHorizontalAlignment('center')
     .setVerticalAlignment('middle');
   sheet.setRowHeight(1, 28);
 
@@ -148,25 +158,51 @@ function setupMonthSheet(sheet, year, monthIndex) {
     .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
 
   formatSheetColumns(sheet, daysInMonth + 1);
+  applyColumnWidths(sheet);
   applyStatusFormatting(sheet);
+  trimExtraGrid(sheet, daysInMonth + 1, headers.length);
 
-  // Column widths & freeze panes
-  const widths = [110, 100, 240, 180, 300, 140];
-  widths.forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+  // Freeze panes
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(2);
 }
 
 /**
- * Applies shared font family and column alignments (Date, Day, Status centered; text columns left).
+ * Deletes any unused rows and columns beyond the active tracker grid.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} keepRows Number of rows to keep (at least 1).
+ * @param {number} keepCols Number of columns to keep (at least 1).
+ */
+function trimExtraGrid(sheet, keepRows, keepCols) {
+  const maxRows = sheet.getMaxRows();
+  if (maxRows > keepRows) {
+    sheet.deleteRows(keepRows + 1, maxRows - keepRows);
+  }
+
+  const maxCols = sheet.getMaxColumns();
+  if (maxCols > keepCols) {
+    sheet.deleteColumns(keepCols + 1, maxCols - keepCols);
+  }
+}
+
+/**
+ * Applies configured column widths across the 6 tracker columns.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ */
+function applyColumnWidths(sheet) {
+  COLUMN_WIDTHS.forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+}
+
+/**
+ * Applies shared font family, font size, and center alignment across all 6 tracker columns.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {number} rowCount Number of rows to format.
  * @param {number=} startRow Starting 1-based row (defaults to 1).
  */
 function formatSheetColumns(sheet, rowCount, startRow) {
   const firstRow = startRow || 1;
-  sheet.getRange(firstRow, 1, rowCount, 6).setFontFamily(FONT_FAMILY);
-  sheet.getRange(firstRow, 1, rowCount, 2).setHorizontalAlignment('center');
-  sheet.getRange(firstRow, 3, rowCount, 3).setHorizontalAlignment('left');
-  sheet.getRange(firstRow, 6, rowCount, 1).setHorizontalAlignment('center');
+  sheet.getRange(firstRow, 1, rowCount, 6)
+    .setFontFamily(FONT_FAMILY)
+    .setFontSize(FONT_SIZE)
+    .setHorizontalAlignment('center');
 }

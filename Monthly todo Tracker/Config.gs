@@ -1,5 +1,9 @@
 const YEAR = 2026;
 const MONTHS = [
+  'JAN26', 'FEB26', 'MAR26', 'APR26', 'MAY26', 'JUN26',
+  'JUL26', 'AUG26', 'SEP26', 'OCT26', 'NOV26', 'DEC26'
+];
+const LEGACY_MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
@@ -22,4 +26,6 @@ const COLORS = {
 };
 
 const FONT_FAMILY = 'Roboto Mono';
+const FONT_SIZE = 10;
 const LISTS_SHEET_NAME = 'Lists';
+const COLUMN_WIDTHS = [120, 60, 360, 120, 120, 120];
