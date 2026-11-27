@@ -6,8 +6,10 @@ function onOpen() {
     .createMenu('Todo Tracker')
     .addItem('Add Task (Today)', 'showAddTaskDialog')
     .addSeparator()
+    .addItem('Create Current Month Sheet', 'createCurrentMonthSheet')
+    .addItem('Create Next Month Sheet', 'createNextMonthSheet')
     .addItem('Sync Lists & Formatting', 'syncTrackerFormatting')
-    .addItem('Build / Reset 2026 Tracker', 'buildMonthlyTodoTracker')
+    .addItem('Build / Reset Current Month', 'buildMonthlyTodoTracker')
     .addItem('Jump to Today', 'jumpToToday')
     .addToUi();
 }

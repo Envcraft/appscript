@@ -1,55 +1,99 @@
 /**
- * Creates or resets the Lists sheet and all 12 monthly sheets for the configured year.
+ * Creates or resets the Lists sheet and only the current month's sheet.
  */
 function buildMonthlyTodoTracker() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const { year, monthIndex, monthName } = getTodayContext(ss);
 
   const listsSheet = getOrCreateSheet(ss, LISTS_SHEET_NAME, 0);
   setupListsSheet(listsSheet);
 
-  MONTHS.forEach((monthName, idx) => {
-    const sheet = getOrCreateSheet(ss, monthName, idx);
-    setupMonthSheet(sheet, YEAR, idx);
-  });
+  const sheet = getOrCreateSheet(ss, monthName, 0);
+  setupMonthSheet(sheet, year, monthIndex);
 
-  const oldDashboard = ss.getSheetByName('Dashboard');
-  if (oldDashboard) {
-    ss.deleteSheet(oldDashboard);
-  }
-
-  ss.setActiveSheet(ss.getSheetByName(MONTHS[0]));
+  ss.setActiveSheet(sheet);
 }
 
 /**
- * Ensures the Lists sheet exists and syncs font, alignments, and Status dropdowns
+ * Creates the current month's sheet if it does not already exist.
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function createCurrentMonthSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const { year, monthIndex } = getTodayContext(ss);
+  return createMonthSheet(ss, year, monthIndex);
+}
+
+/**
+ * Creates the next month's sheet relative to today if it does not already exist.
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function createNextMonthSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const { year, monthIndex } = getTodayContext(ss);
+  const nextMonthIndex = (monthIndex + 1) % 12;
+  const nextYear = monthIndex === 11 ? year + 1 : year;
+  return createMonthSheet(ss, nextYear, nextMonthIndex);
+}
+
+/**
+ * Creates and formats a single month sheet before the Lists tab if missing.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @param {number} year
+ * @param {number} monthIndex Zero-based month index (0 = January).
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function createMonthSheet(ss, year, monthIndex) {
+  const listsSheet = ensureListsSheet(ss);
+  const monthName = getMonthSheetName(year, monthIndex);
+
+  let sheet = ss.getSheetByName(monthName);
+  if (sheet) {
+    ss.setActiveSheet(sheet);
+    ss.toast(`Sheet "${monthName}" already exists.`, 'Todo Tracker', 3);
+    return sheet;
+  }
+
+  const insertIndex = Math.max(listsSheet.getIndex() - 1, 0);
+  sheet = ss.insertSheet(monthName, insertIndex);
+  setupMonthSheet(sheet, year, monthIndex);
+  ss.setActiveSheet(sheet);
+  ss.toast(`Created "${monthName}".`, 'Todo Tracker', 3);
+  return sheet;
+}
+
+/**
+ * Ensures the Lists sheet exists and has Status options populated.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function ensureListsSheet(ss) {
+  let listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
+  if (!listsSheet) {
+    listsSheet = ss.insertSheet(LISTS_SHEET_NAME, ss.getNumSheets());
+  }
+  if (listsSheet.getLastRow() < 2) {
+    setupListsSheet(listsSheet);
+  }
+  return listsSheet;
+}
+
+/**
+ * Ensures the Lists sheet exists and syncs font, alignments, widths, and Status dropdowns
  * across existing month sheets without clearing existing tasks.
  */
 function syncTrackerFormatting() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureListsSheet(ss);
 
-  let listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
-  if (!listsSheet) {
-    listsSheet = ss.insertSheet(LISTS_SHEET_NAME, ss.getNumSheets());
-    setupListsSheet(listsSheet);
-  } else if (listsSheet.getLastRow() < 2) {
-    setupListsSheet(listsSheet);
-  }
-
-  MONTHS.forEach((monthName, idx) => {
-    let sheet = ss.getSheetByName(monthName);
-    if (!sheet) {
-      const legacySheet = ss.getSheetByName(LEGACY_MONTH_NAMES[idx]);
-      if (legacySheet) {
-        legacySheet.setName(monthName);
-        sheet = legacySheet;
-      }
-    }
-    if (!sheet) return;
+  const monthSheetPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
+  ss.getSheets().forEach(sheet => {
+    if (!monthSheetPattern.test(sheet.getName())) return;
     const rowCount = Math.max(sheet.getLastRow(), 1);
     formatSheetColumns(sheet, rowCount);
     applyColumnWidths(sheet);
     applyStatusFormatting(sheet);
-    trimExtraGrid(sheet, rowCount, COLUMN_WIDTHS.length);
+    trimExtraGrid(sheet, rowCount, HEADERS.length);
   });
 
   ss.toast('Synced Lists, widths, alignments, and trimmed extra cells.', 'Todo Tracker', 3);
@@ -69,16 +113,12 @@ function setupListsSheet(sheet) {
     .setVerticalAlignment('middle');
   sheet.setRowHeight(1, 28);
 
-  if (STATUS_OPTIONS.length > 0) {
-    const values = STATUS_OPTIONS.map(opt => [opt.label]);
-    const backgrounds = STATUS_OPTIONS.map(opt => [opt.bg]);
-    sheet.getRange(2, 1, STATUS_OPTIONS.length, 1)
-      .setValues(values)
-      .setBackgrounds(backgrounds)
-      .setHorizontalAlignment('center')
-      .setVerticalAlignment('middle');
-    sheet.setRowHeights(2, STATUS_OPTIONS.length, 24);
-  }
+  sheet.getRange(2, 1, STATUS_OPTIONS.length, 1)
+    .setValues(STATUS_OPTIONS.map(opt => [opt.label]))
+    .setBackgrounds(STATUS_OPTIONS.map(opt => [opt.bg]))
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle');
+  sheet.setRowHeights(2, STATUS_OPTIONS.length, 24);
 
   sheet.getRange(1, 1, STATUS_OPTIONS.length + 1, 1)
     .setFontFamily(FONT_FAMILY)
@@ -118,15 +158,12 @@ function getOrCreateSheet(ss, name, index) {
  */
 function setupMonthSheet(sheet, year, monthIndex) {
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-  const headers = ['Date', 'Day', 'Task Name', 'Project Name', 'Notes', 'Status'];
 
-  // Header row
-  sheet.getRange(1, 1, 1, headers.length)
-    .setValues([headers])
+  sheet.getRange(1, 1, 1, HEADERS.length)
+    .setValues([HEADERS])
     .setBackground(COLORS.navy)
     .setFontColor(COLORS.white)
     .setFontWeight('bold')
-    .setHorizontalAlignment('center')
     .setVerticalAlignment('middle');
   sheet.setRowHeight(1, 28);
 
@@ -140,31 +177,37 @@ function setupMonthSheet(sheet, year, monthIndex) {
     rows.push([dateStr, dayName, '', '', '', '']);
   }
 
-  sheet.getRange(2, 1, daysInMonth, headers.length)
+  sheet.getRange(2, 1, daysInMonth, HEADERS.length)
     .setValues(rows)
     .setVerticalAlignment('middle');
   sheet.setRowHeights(2, daysInMonth, 24);
 
-  // Date & Day formatting
-  sheet.getRange(2, 1, daysInMonth, 1)
-    .setNumberFormat('yyyy-mm-dd')
-    .setFontColor(COLORS.navy)
-    .setFontWeight('bold');
-  sheet.getRange(2, 2, daysInMonth, 1)
-    .setFontColor(COLORS.mutedText);
-
-  // Borders, font family & column alignments
-  sheet.getRange(1, 1, daysInMonth + 1, headers.length)
+  styleDateAndDay(sheet, 2, daysInMonth);
+  sheet.getRange(1, 1, daysInMonth + 1, HEADERS.length)
     .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
 
   formatSheetColumns(sheet, daysInMonth + 1);
   applyColumnWidths(sheet);
   applyStatusFormatting(sheet);
-  trimExtraGrid(sheet, daysInMonth + 1, headers.length);
+  trimExtraGrid(sheet, daysInMonth + 1, HEADERS.length);
 
-  // Freeze panes
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(2);
+}
+
+/**
+ * Formats Date (column A) and Day (column B) cells for the given row range.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} startRow Starting 1-based row.
+ * @param {number} rowCount Number of rows to format.
+ */
+function styleDateAndDay(sheet, startRow, rowCount) {
+  sheet.getRange(startRow, 1, rowCount, 1)
+    .setNumberFormat('yyyy-mm-dd')
+    .setFontColor(COLORS.navy)
+    .setFontWeight('bold');
+  sheet.getRange(startRow, 2, rowCount, 1)
+    .setFontColor(COLORS.mutedText);
 }
 
 /**
@@ -186,7 +229,7 @@ function trimExtraGrid(sheet, keepRows, keepCols) {
 }
 
 /**
- * Applies configured column widths across the 6 tracker columns.
+ * Applies configured column widths across the tracker columns.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  */
 function applyColumnWidths(sheet) {
@@ -194,14 +237,14 @@ function applyColumnWidths(sheet) {
 }
 
 /**
- * Applies shared font family, font size, and center alignment across all 6 tracker columns.
+ * Applies shared font family, font size, and center alignment across all tracker columns.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {number} rowCount Number of rows to format.
  * @param {number=} startRow Starting 1-based row (defaults to 1).
  */
 function formatSheetColumns(sheet, rowCount, startRow) {
   const firstRow = startRow || 1;
-  sheet.getRange(firstRow, 1, rowCount, 6)
+  sheet.getRange(firstRow, 1, rowCount, HEADERS.length)
     .setFontFamily(FONT_FAMILY)
     .setFontSize(FONT_SIZE)
     .setHorizontalAlignment('center');

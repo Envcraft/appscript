@@ -46,7 +46,7 @@ function addTaskForToday(formData) {
   const taskName = String((formData && formData.taskName) || '').trim();
   const projectName = String((formData && formData.projectName) || '').trim();
   const notes = String((formData && formData.notes) || '').trim();
-  const status = String((formData && formData.status) || 'Not Started').trim() || 'Not Started';
+  const status = String((formData && formData.status) || '').trim() || 'Not Started';
 
   if (!taskName) {
     throw new Error('Task Name is required.');
@@ -57,7 +57,7 @@ function addTaskForToday(formData) {
 
   const sheet = ss.getSheetByName(monthName);
   if (!sheet) {
-    throw new Error(`Sheet "${monthName}" not found. Run "Build / Reset 2026 Tracker" first.`);
+    throw new Error(`Sheet "${monthName}" not found. Run "Create Current Month Sheet" first.`);
   }
 
   const matchingRows = findDateRows(sheet, todayStr, tz);
@@ -82,19 +82,13 @@ function addTaskForToday(formData) {
     targetRow = insertAfterRow + 1;
 
     sheet.setRowHeight(targetRow, 24);
-    sheet.getRange(targetRow, 1, 1, 6)
+    sheet.getRange(targetRow, 1, 1, HEADERS.length)
       .setValues([[todayStr, dayName, taskName, projectName, notes, status]])
       .setVerticalAlignment('middle')
       .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
 
     formatSheetColumns(sheet, 1, targetRow);
-
-    sheet.getRange(targetRow, 1)
-      .setNumberFormat('yyyy-mm-dd')
-      .setFontColor(COLORS.navy)
-      .setFontWeight('bold');
-    sheet.getRange(targetRow, 2).setFontColor(COLORS.mutedText);
-
+    styleDateAndDay(sheet, targetRow, 1);
     applyStatusFormatting(sheet);
   }
 

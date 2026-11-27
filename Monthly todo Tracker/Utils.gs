@@ -1,17 +1,30 @@
 /**
+ * Builds the MM-YY sheet name (e.g. '01-26', '11-26', '01-27') for a year and 0-based month index.
+ * @param {number} year
+ * @param {number} monthIndex Zero-based month index (0 = January).
+ * @return {string}
+ */
+function getMonthSheetName(year, monthIndex) {
+  return `${String(monthIndex + 1).padStart(2, '0')}-${String(year).slice(-2)}`;
+}
+
+/**
  * Returns timezone and formatted date context for today in the active spreadsheet.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
- * @return {{tz: string, todayStr: string, dayName: string, monthName: string}}
+ * @return {{tz: string, year: number, monthIndex: number, todayStr: string, dayName: string, monthName: string}}
  */
 function getTodayContext(ss) {
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
   const now = new Date();
+  const year = Number(Utilities.formatDate(now, tz, 'yyyy'));
   const monthIndex = Number(Utilities.formatDate(now, tz, 'M')) - 1;
   return {
     tz: tz,
+    year: year,
+    monthIndex: monthIndex,
     todayStr: Utilities.formatDate(now, tz, 'yyyy-MM-dd'),
     dayName: DAY_NAMES[Number(Utilities.formatDate(now, tz, 'u')) % 7],
-    monthName: MONTHS[monthIndex]
+    monthName: getMonthSheetName(year, monthIndex)
   };
 }
 
@@ -84,7 +97,7 @@ function applyStatusFormatting(sheet) {
   if (listsSheet) {
     validationBuilder.requireValueInRange(listsSheet.getRange('A2:A'), true);
   } else {
-    validationBuilder.requireValueInList(STATUS_OPTIONS.map(s => s.label), true);
+    validationBuilder.requireValueInList(getStatusList(ss), true);
   }
   statusRange.setDataValidation(validationBuilder.build());
 
