@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        font-size: 13px;
+        color: #1f2933;
+        background: #ffffff;
+      }
+      .date-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #f0f4f8;
+        color: #243b53;
+        border: 1px solid #d9e2ec;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-weight: 600;
+        font-size: 12px;
+        margin-bottom: 14px;
+      }
+      .field {
+        margin-bottom: 12px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        color: #334e68;
+        margin-bottom: 4px;
+        font-size: 12px;
+      }
+      .required {
+        color: #d64545;
+      }
+      input[type="text"],
+      select,
+      textarea {
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid #cbd2d9;
+        border-radius: 6px;
+        font-size: 13px;
+        font-family: inherit;
+        color: #102a43;
+        background: #ffffff;
+        transition: border-color 0.15s ease;
+      }
+      input[type="text"]:focus,
+      select:focus,
+      textarea:focus {
+        outline: none;
+        border-color: #243b53;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 76px;
+      }
+      .message {
+        min-height: 18px;
+        font-size: 12px;
+        margin-bottom: 10px;
+      }
+      .message.error {
+        color: #c53030;
+      }
+      .message.success {
+        color: #2f855a;
+      }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      button {
+        border: none;
+        border-radius: 6px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .btn-secondary {
+        background: #e4e7eb;
+        color: #334e68;
+      }
+      .btn-outline {
+        background: #ffffff;
+        color: #243b53;
+        border: 1px solid #243b53;
+      }
+      .btn-primary {
+        background: #243b53;
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="date-badge" id="dateBadge">Saving to: Loading current date...</div>
+
+    <form id="taskForm">
+      <div class="field">
+        <label for="taskName">Task Name <span class="required">*</span></label>
+        <input id="taskName" name="taskName" type="text" placeholder="Enter task name" required autofocus />
+      </div>
+
+      <div class="field">
+        <label for="projectName">Project Name</label>
+        <input id="projectName" name="projectName" type="text" list="projectList" placeholder="Enter project name" />
+        <datalist id="projectList"></datalist>
+      </div>
+
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          <option value="Not Started" selected>Not Started</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes" placeholder="Optional notes..."></textarea>
+      </div>
+
+      <div class="message" id="msg"></div>
+
+      <div class="actions">
+        <button type="button" class="btn-secondary" onclick="google.script.host.close()">Cancel</button>
+        <button type="button" class="btn-outline" id="saveAnotherBtn" onclick="submitTask(false)">Save &amp; Add Another</button>
+        <button type="submit" class="btn-primary" id="saveBtn">Save Task</button>
+      </div>
+    </form>
+
+    <script>
+      const form = document.getElementById('taskForm');
+      const taskNameEl = document.getElementById('taskName');
+      const projectNameEl = document.getElementById('projectName');
+      const statusEl = document.getElementById('status');
+      const notesEl = document.getElementById('notes');
+      const dateBadgeEl = document.getElementById('dateBadge');
+      const projectListEl = document.getElementById('projectList');
+      const msgEl = document.getElementById('msg');
+      const saveBtn = document.getElementById('saveBtn');
+      const saveAnotherBtn = document.getElementById('saveAnotherBtn');
+
+      google.script.run
+        .withSuccessHandler(initForm)
+        .withFailureHandler(err => setMessage(err.message, 'error'))
+        .getAddTaskInitData();
+
+      function initForm(data) {
+        dateBadgeEl.textContent = `Saving to: ${data.todayDisplay} — ${data.monthName}`;
+
+        statusEl.innerHTML = '';
+        data.statuses.forEach(status => {
+          const opt = document.createElement('option');
+          opt.value = status;
+          opt.textContent = status;
+          if (status === data.defaultStatus) {
+            opt.selected = true;
+          }
+          statusEl.appendChild(opt);
+        });
+
+        projectListEl.innerHTML = '';
+        data.projects.forEach(project => {
+          const opt = document.createElement('option');
+          opt.value = project;
+          projectListEl.appendChild(opt);
+        });
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitTask(true);
+      });
+
+      function submitTask(closeAfterSave) {
+        const taskName = taskNameEl.value.trim();
+        if (!taskName) {
+          setMessage('Please enter a Task Name.', 'error');
+          taskNameEl.focus();
+          return;
+        }
+
+        setBusy(true);
+        setMessage('', '');
+
+        const payload = {
+          taskName: taskName,
+          projectName: projectNameEl.value.trim(),
+          status: statusEl.value || 'Not Started',
+          notes: notesEl.value.trim()
+        };
+
+        google.script.run
+          .withSuccessHandler(res => {
+            setBusy(false);
+            if (closeAfterSave) {
+              google.script.host.close();
+            } else {
+              taskNameEl.value = '';
+              projectNameEl.value = '';
+              notesEl.value = '';
+              statusEl.value = 'Not Started';
+              setMessage(`Saved to ${res.monthName} (Row ${res.row}).`, 'success');
+              taskNameEl.focus();
+            }
+          })
+          .withFailureHandler(err => {
+            setBusy(false);
+            setMessage(err.message || 'Failed to save task.', 'error');
+          })
+          .addTaskForToday(payload);
+      }
+
+      function setBusy(isBusy) {
+        saveBtn.disabled = isBusy;
+        saveAnotherBtn.disabled = isBusy;
+        saveBtn.textContent = isBusy ? 'Saving...' : 'Save Task';
+      }
+
+      function setMessage(text, type) {
+        msgEl.textContent = text;
+        msgEl.className = 'message' + (type ? ' ' + type : '');
+      }
+    </script>
+  </body>
+</html>
