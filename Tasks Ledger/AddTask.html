@@ -30,36 +30,63 @@
         border-radius: 6px;
         padding: 6px 10px;
         font-weight: 600;
-        font-size: 12px;
-        margin-bottom: 14px;
+        font-size: 11px;
+        margin-bottom: 12px;
+        width: 100%;
       }
       .field {
-        margin-bottom: 12px;
+        margin-bottom: 11px;
       }
       label {
         display: block;
         font-weight: 600;
         color: #334e68;
         margin-bottom: 4px;
-        font-size: 12px;
+        font-size: 11px;
       }
       .required {
         color: #d64545;
       }
+      .date-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .date-row input[type="date"] {
+        flex: 1;
+      }
+      .quick-btn {
+        background: #f0f4f8;
+        color: #243b53;
+        border: 1px solid #cbd2d9;
+        border-radius: 6px;
+        padding: 8px 10px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease;
+      }
+      .quick-btn:hover {
+        background: #e2e8f0;
+      }
       input[type="text"],
+      input[type="date"],
       select,
       textarea {
         width: 100%;
         padding: 8px 10px;
         border: 1px solid #cbd2d9;
         border-radius: 6px;
-        font-size: 13px;
+        font-size: 12px;
         font-family: inherit;
         color: #102a43;
         background: #ffffff;
         transition: border-color 0.15s ease;
       }
       input[type="text"]:focus,
+      input[type="date"]:focus,
       select:focus,
       textarea:focus {
         outline: none;
@@ -67,12 +94,12 @@
       }
       textarea {
         resize: vertical;
-        min-height: 76px;
+        min-height: 60px;
       }
       .message {
         min-height: 18px;
-        font-size: 12px;
-        margin-bottom: 10px;
+        font-size: 11px;
+        margin-bottom: 8px;
       }
       .message.error {
         color: #c53030;
@@ -84,14 +111,14 @@
         display: flex;
         justify-content: flex-end;
         gap: 8px;
-        margin-top: 8px;
+        margin-top: 6px;
       }
       button {
         border: none;
         border-radius: 6px;
         padding: 8px 14px;
         font-family: inherit;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 600;
         cursor: pointer;
       }
@@ -115,9 +142,18 @@
     </style>
   </head>
   <body>
-    <div class="date-badge" id="dateBadge">Saving to: Loading current date...</div>
+    <div class="date-badge" id="dateBadge">Target Sheet: Loading...</div>
 
     <form id="taskForm">
+      <div class="field">
+        <label for="taskDate">Task Date <span class="required">*</span></label>
+        <div class="date-row">
+          <input id="taskDate" name="taskDate" type="date" required />
+          <button type="button" class="quick-btn" id="btnToday">Today</button>
+          <button type="button" class="quick-btn" id="btnYesterday">Yesterday</button>
+        </div>
+      </div>
+
       <div class="field">
         <label for="taskName">Task Name <span class="required">*</span></label>
         <input id="taskName" name="taskName" type="text" placeholder="Enter task name" required autofocus />
@@ -151,7 +187,11 @@
     </form>
 
     <script>
+      let initContext = { todayStr: '', yesterdayStr: '', monthName: '' };
       const form = document.getElementById('taskForm');
+      const taskDateEl = document.getElementById('taskDate');
+      const btnToday = document.getElementById('btnToday');
+      const btnYesterday = document.getElementById('btnYesterday');
       const taskNameEl = document.getElementById('taskName');
       const projectNameEl = document.getElementById('projectName');
       const statusEl = document.getElementById('status');
@@ -167,8 +207,39 @@
         .withFailureHandler(err => setMessage(err.message, 'error'))
         .getAddTaskInitData();
 
+      function updateDateBadge(dateVal) {
+        if (!dateVal) return;
+        const parts = dateVal.split('-');
+        if (parts.length === 3) {
+          const y = Number(parts[0]);
+          const m = Number(parts[1]);
+          const d = Number(parts[2]);
+          const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          const dt = new Date(y, m - 1, d);
+          const dayName = dayNames[dt.getDay()];
+          const sheetName = String(m).padStart(2, '0') + '-' + String(y).slice(-2);
+          dateBadgeEl.textContent = 'Saving to: ' + dateVal + ' (' + dayName + ') — Sheet: ' + sheetName;
+        }
+      }
+
       function initForm(data) {
-        dateBadgeEl.textContent = `Saving to: ${data.todayDisplay} — ${data.monthName}`;
+        initContext = data;
+        taskDateEl.value = data.todayStr;
+        updateDateBadge(data.todayStr);
+
+        btnToday.addEventListener('click', function() {
+          taskDateEl.value = initContext.todayStr;
+          updateDateBadge(initContext.todayStr);
+        });
+
+        btnYesterday.addEventListener('click', function() {
+          taskDateEl.value = initContext.yesterdayStr;
+          updateDateBadge(initContext.yesterdayStr);
+        });
+
+        taskDateEl.addEventListener('change', function() {
+          updateDateBadge(taskDateEl.value);
+        });
 
         statusEl.innerHTML = '';
         data.statuses.forEach(status => {
@@ -202,10 +273,12 @@
           return;
         }
 
+        const selectedDate = taskDateEl.value || initContext.todayStr;
         setBusy(true);
         setMessage('', '');
 
         const payload = {
+          taskDate: selectedDate,
           taskName: taskName,
           projectName: projectNameEl.value.trim(),
           status: statusEl.value || 'Not Started',
@@ -222,7 +295,7 @@
               projectNameEl.value = '';
               notesEl.value = '';
               statusEl.value = 'Not Started';
-              setMessage(`Saved to ${res.monthName} (Row ${res.row}).`, 'success');
+              setMessage('Saved to ' + res.monthName + ' (' + res.date + ', Row ' + res.row + ').', 'success');
               taskNameEl.focus();
             }
           })

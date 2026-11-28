@@ -27,7 +27,7 @@ function onOpen() {
  */
 function createDailyTasksMenu(ui) {
   ui.createMenu('Daily Tasks')
-    .addItem('Add Task (Today)', 'showAddTaskDialog')
+    .addItem('Add Task (Today / Past Date)', 'showAddTaskDialog')
     .addItem('Roll Over Yesterday\'s Tasks', 'rolloverYesterdayTasks')
     .addSeparator()
     .addItem('Jump to Today', 'jumpToToday')
@@ -51,6 +51,7 @@ function createDSRMenu(ui) {
 function createDashboardMenu(ui) {
   ui.createMenu('Dashboard')
     .addItem('Open / Refresh Dashboard', 'showDashboard')
+    .addItem('Remove Extra Rows from Dashboard', 'trimDashboardRows')
     .addToUi();
 }
 

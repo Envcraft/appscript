@@ -256,12 +256,54 @@ function createOrUpdateDashboard(ss) {
     });
   }
 
-  // 9. Trim excess grid to keep canvas sleek and fast
-  const lastRow = Math.max(curRow, projRow, 20);
-  trimExtraGrid(sheet, lastRow + 2, 14);
+  // 9. Trim excess grid to keep canvas sleek, fast, and eliminate all extra rows
+  const contentEndRow = Math.max(curRow - 1, projRow - 1, 16);
+  const keepRows = contentEndRow + 1; // 1 clean bottom margin row
+  sheet.setRowHeight(keepRows, 16);
+
+  const maxRows = sheet.getMaxRows();
+  if (maxRows > keepRows) {
+    sheet.deleteRows(keepRows + 1, maxRows - keepRows);
+  }
+
+  const maxCols = sheet.getMaxColumns();
+  if (maxCols > 14) {
+    sheet.deleteColumns(15, maxCols - 14);
+  }
 
   ss.setActiveSheet(sheet);
   ss.toast('Modern SaaS Dashboard refreshed.', 'Tasks Ledger', 3);
+}
+
+/**
+ * Trims extra rows and columns from the Dashboard sheet down to the exact content boundary.
+ * Can be run standalone or from the Dashboard toolbar menu.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet=} ss
+ */
+function trimDashboardRows(ss) {
+  if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Dashboard');
+  if (!sheet) {
+    ss.toast('Dashboard sheet not found.', 'Dashboard', 3);
+    return;
+  }
+
+  const lastContentRow = Math.max(sheet.getLastRow(), 16);
+  const keepRows = lastContentRow + 1; // 1 clean bottom margin row
+
+  const maxRows = sheet.getMaxRows();
+  if (maxRows > keepRows) {
+    sheet.deleteRows(keepRows + 1, maxRows - keepRows);
+  }
+
+  const maxCols = sheet.getMaxColumns();
+  if (maxCols > 14) {
+    sheet.deleteColumns(15, maxCols - 14);
+  }
+
+  sheet.setRowHeight(keepRows, 16);
+  ss.setActiveSheet(sheet);
+  ss.toast(`Cleaned Dashboard: trimmed to ${keepRows} rows and 14 columns.`, 'Dashboard', 3);
 }
 
 /**

@@ -1,11 +1,11 @@
 /**
- * Opens the modal dialog for adding a task to today's date.
+ * Opens the modal dialog for adding a task to today or any past/selected date.
  */
 function showAddTaskDialog() {
   const html = getAddTaskHtmlOutput()
-    .setWidth(440)
-    .setHeight(470);
-  SpreadsheetApp.getUi().showModalDialog(html, 'Add Task for Today');
+    .setWidth(460)
+    .setHeight(530);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Add Task (Today / Past Date)');
 }
 
 /**
@@ -26,28 +26,39 @@ function getAddTaskHtmlOutput() {
 }
 
 /**
- * Returns today's date metadata, status options, and existing project suggestions for the dialog.
- * @return {{todayDisplay: string, monthName: string, statuses: string[], defaultStatus: string, projects: string[]}}
+ * Returns today and yesterday date metadata, status options, and existing project suggestions for the dialog.
+ * @return {{todayStr: string, todayDisplay: string, yesterdayStr: string, yesterdayDisplay: string, monthName: string, statuses: string[], defaultStatus: string, projects: string[]}}
  */
 function getAddTaskInitData() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const { todayStr, dayName, monthName } = getTodayContext(ss);
+  const yesterdayCtx = getYesterdayContext(ss);
   const sheet = ss.getSheetByName(monthName) || getTasksSheet(ss);
   const targetSheetName = sheet ? sheet.getName() : monthName;
 
-  // Collect existing project names for autocomplete suggestions
+  // Collect existing project names across all month sheets for autocomplete suggestions
+  const monthPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
   const projectsSet = {};
-  if (sheet && sheet.getLastRow() > 1) {
-    const projectValues = sheet.getRange(2, 4, sheet.getLastRow() - 1, 1).getValues();
-    projectValues.forEach(([val]) => {
-      const trimmed = String(val || '').trim();
-      if (trimmed) projectsSet[trimmed] = true;
-    });
-  }
+  ss.getSheets().forEach(s => {
+    const sName = s.getName();
+    if (monthPattern.test(sName) || sName === 'Tasks Ledger') {
+      const lr = s.getLastRow();
+      if (lr > 1) {
+        const projectValues = s.getRange(2, 4, lr - 1, 1).getValues();
+        projectValues.forEach(([val]) => {
+          const trimmed = String(val || '').trim();
+          if (trimmed) projectsSet[trimmed] = true;
+        });
+      }
+    }
+  });
 
   const statuses = getStatusList(ss);
   return {
+    todayStr: todayStr,
     todayDisplay: `${todayStr} (${dayName})`,
+    yesterdayStr: yesterdayCtx.dateStr,
+    yesterdayDisplay: `${yesterdayCtx.dateStr} (${yesterdayCtx.dayName})`,
     monthName: targetSheetName,
     statuses: statuses,
     defaultStatus: statuses.includes('Not Started') ? 'Not Started' : (statuses[0] || 'Not Started'),
@@ -56,8 +67,8 @@ function getAddTaskInitData() {
 }
 
 /**
- * Saves a new task entry for today in the active month's sheet.
- * @param {{taskName?: string, projectName?: string, notes?: string, status?: string}} formData
+ * Saves a new task entry for today or any past/selected date in the appropriate monthly sheet.
+ * @param {{taskDate?: string, date?: string, taskName?: string, projectName?: string, notes?: string, status?: string}} formData
  * @return {{row: number, monthName: string, date: string}}
  */
 function addTaskForToday(formData) {
@@ -71,18 +82,39 @@ function addTaskForToday(formData) {
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { tz, todayStr, dayName, monthName } = getTodayContext(ss);
+  const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
+  const todayCtx = getTodayContext(ss);
 
-  let sheet = ss.getSheetByName(monthName);
-  if (!sheet) {
-    sheet = ss.getSheetByName('Tasks Ledger') || createCurrentMonthSheet();
+  // Extract target date: supports past date, today, or future date (YYYY-MM-DD)
+  let targetDateStr = String((formData && (formData.taskDate || formData.date)) || '').trim();
+  if (!targetDateStr) {
+    targetDateStr = todayCtx.todayStr;
   }
 
-  const targetSheetName = sheet.getName();
-  const matchingRows = findDateRows(sheet, todayStr, tz);
+  // Parse date components
+  const parts = targetDateStr.split('-');
+  if (parts.length !== 3) {
+    throw new Error(`Invalid date format "${targetDateStr}". Expected YYYY-MM-DD.`);
+  }
+  const year = Number(parts[0]);
+  const monthNum = Number(parts[1]);
+  const dayNum = Number(parts[2]);
+  const monthIndex = monthNum - 1;
+
+  const testDate = new Date(year, monthIndex, dayNum);
+  const dayName = DAY_NAMES[testDate.getDay()];
+  const targetMonthName = getMonthSheetName(year, monthIndex);
+
+  // 1. Locate or create the target month sheet
+  let sheet = ss.getSheetByName(targetMonthName);
+  if (!sheet) {
+    sheet = ss.getSheetByName('Tasks Ledger') || createMonthSheet(ss, year, monthIndex);
+  }
+
+  const matchingRows = findDateRows(sheet, targetDateStr, tz);
   let targetRow = null;
 
-  // Reuse the first blank Task Name row for today's date if one exists
+  // 2. Reuse the first blank Task Name row for this date if one exists
   for (let i = 0; i < matchingRows.length; i++) {
     const r = matchingRows[i];
     const existingTask = String(sheet.getRange(r, 3).getValue() || '').trim();
@@ -95,14 +127,32 @@ function addTaskForToday(formData) {
   if (targetRow !== null) {
     sheet.getRange(targetRow, 3, 1, 4).setValues([[taskName, projectName, notes, status]]);
   } else {
-    // Insert a new row after the last row for today (or at the bottom if date not found)
-    const insertAfterRow = matchingRows.length > 0 ? matchingRows[matchingRows.length - 1] : Math.max(sheet.getLastRow(), 1);
+    // 3. Insert a new row after the last row for this date (or chronologically / at bottom)
+    let insertAfterRow;
+    if (matchingRows.length > 0) {
+      insertAfterRow = matchingRows[matchingRows.length - 1];
+    } else {
+      const lastRow = Math.max(sheet.getLastRow(), 1);
+      insertAfterRow = lastRow;
+      if (lastRow > 1) {
+        const dates = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+        for (let i = 0; i < dates.length; i++) {
+          const d = dates[i][0];
+          const dStr = (d instanceof Date) ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : String(d || '').trim();
+          if (dStr && dStr > targetDateStr) {
+            insertAfterRow = i + 1;
+            break;
+          }
+        }
+      }
+    }
+
     sheet.insertRowAfter(insertAfterRow);
     targetRow = insertAfterRow + 1;
 
     sheet.setRowHeight(targetRow, 24);
     sheet.getRange(targetRow, 1, 1, HEADERS.length)
-      .setValues([[todayStr, dayName, taskName, projectName, notes, status]])
+      .setValues([[targetDateStr, dayName, taskName, projectName, notes, status]])
       .setVerticalAlignment('middle')
       .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
 
@@ -113,9 +163,16 @@ function addTaskForToday(formData) {
 
   ss.setActiveSheet(sheet);
   sheet.setActiveSelection(sheet.getRange(targetRow, 3));
-  ss.toast(`Saved "${taskName}" to ${targetSheetName} (${todayStr})`, 'Task Added', 3);
+  ss.toast(`Saved "${taskName}" to ${sheet.getName()} (${targetDateStr})`, 'Task Saved', 3);
 
-  return { row: targetRow, monthName: targetSheetName, date: todayStr };
+  return { row: targetRow, monthName: sheet.getName(), date: targetDateStr };
+}
+
+/**
+ * Explicit alias for any-date task saving.
+ */
+function saveTaskEntry(formData) {
+  return addTaskForToday(formData);
 }
 
 /**
@@ -224,18 +281,22 @@ function getInlineAddTaskHtml() {
     '    <style>\n' +
     '      * { box-sizing: border-box; }\n' +
     '      body { margin: 0; padding: 16px; font-family: "Roboto Mono", monospace; font-size: 13px; color: #1f2933; background: #ffffff; }\n' +
-    '      .date-badge { display: inline-flex; align-items: center; gap: 6px; background: #f0f4f8; color: #243b53; border: 1px solid #d9e2ec; border-radius: 6px; padding: 6px 10px; font-weight: 600; font-size: 12px; margin-bottom: 14px; }\n' +
-    '      .field { margin-bottom: 12px; }\n' +
-    '      label { display: block; font-weight: 600; color: #334e68; margin-bottom: 4px; font-size: 12px; }\n' +
+    '      .date-badge { display: inline-flex; align-items: center; gap: 6px; background: #f0f4f8; color: #243b53; border: 1px solid #d9e2ec; border-radius: 6px; padding: 6px 10px; font-weight: 600; font-size: 11px; margin-bottom: 12px; width: 100%; }\n' +
+    '      .field { margin-bottom: 11px; }\n' +
+    '      label { display: block; font-weight: 600; color: #334e68; margin-bottom: 4px; font-size: 11px; }\n' +
     '      .required { color: #d64545; }\n' +
-    '      input[type="text"], select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd2d9; border-radius: 6px; font-size: 13px; font-family: inherit; color: #102a43; background: #ffffff; transition: border-color 0.15s ease; }\n' +
-    '      input[type="text"]:focus, select:focus, textarea:focus { outline: none; border-color: #243b53; }\n' +
-    '      textarea { resize: vertical; min-height: 76px; }\n' +
-    '      .message { min-height: 18px; font-size: 12px; margin-bottom: 10px; }\n' +
+    '      .date-row { display: flex; gap: 8px; align-items: center; }\n' +
+    '      .date-row input[type="date"] { flex: 1; }\n' +
+    '      .quick-btn { background: #f0f4f8; color: #243b53; border: 1px solid #cbd2d9; border-radius: 6px; padding: 8px 10px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.15s ease; }\n' +
+    '      .quick-btn:hover { background: #e2e8f0; }\n' +
+    '      input[type="text"], input[type="date"], select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd2d9; border-radius: 6px; font-size: 12px; font-family: inherit; color: #102a43; background: #ffffff; transition: border-color 0.15s ease; }\n' +
+    '      input[type="text"]:focus, input[type="date"]:focus, select:focus, textarea:focus { outline: none; border-color: #243b53; }\n' +
+    '      textarea { resize: vertical; min-height: 60px; }\n' +
+    '      .message { min-height: 18px; font-size: 11px; margin-bottom: 8px; }\n' +
     '      .message.error { color: #c53030; }\n' +
     '      .message.success { color: #2f855a; }\n' +
-    '      .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }\n' +
-    '      button { border: none; border-radius: 6px; padding: 8px 14px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }\n' +
+    '      .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }\n' +
+    '      button { border: none; border-radius: 6px; padding: 8px 14px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }\n' +
     '      button:disabled { opacity: 0.6; cursor: not-allowed; }\n' +
     '      .btn-secondary { background: #e4e7eb; color: #334e68; }\n' +
     '      .btn-outline { background: #ffffff; color: #243b53; border: 1px solid #243b53; }\n' +
@@ -243,8 +304,16 @@ function getInlineAddTaskHtml() {
     '    </style>\n' +
     '  </head>\n' +
     '  <body>\n' +
-    '    <div class="date-badge" id="dateBadge">Saving to: Loading current date...</div>\n' +
+    '    <div class="date-badge" id="dateBadge">Target Sheet: Loading...</div>\n' +
     '    <form id="taskForm">\n' +
+    '      <div class="field">\n' +
+    '        <label for="taskDate">Task Date <span class="required">*</span></label>\n' +
+    '        <div class="date-row">\n' +
+    '          <input id="taskDate" name="taskDate" type="date" required />\n' +
+    '          <button type="button" class="quick-btn" id="btnToday">Today</button>\n' +
+    '          <button type="button" class="quick-btn" id="btnYesterday">Yesterday</button>\n' +
+    '        </div>\n' +
+    '      </div>\n' +
     '      <div class="field">\n' +
     '        <label for="taskName">Task Name <span class="required">*</span></label>\n' +
     '        <input id="taskName" name="taskName" type="text" placeholder="Enter task name" required autofocus />\n' +
@@ -272,7 +341,11 @@ function getInlineAddTaskHtml() {
     '      </div>\n' +
     '    </form>\n' +
     '    <script>\n' +
+    '      let initContext = { todayStr: "", yesterdayStr: "", monthName: "" };\n' +
     '      const form = document.getElementById("taskForm");\n' +
+    '      const taskDateEl = document.getElementById("taskDate");\n' +
+    '      const btnToday = document.getElementById("btnToday");\n' +
+    '      const btnYesterday = document.getElementById("btnYesterday");\n' +
     '      const taskNameEl = document.getElementById("taskName");\n' +
     '      const projectNameEl = document.getElementById("projectName");\n' +
     '      const statusEl = document.getElementById("status");\n' +
@@ -286,8 +359,35 @@ function getInlineAddTaskHtml() {
     '        .withSuccessHandler(initForm)\n' +
     '        .withFailureHandler(err => setMessage(err.message, "error"))\n' +
     '        .getAddTaskInitData();\n' +
+    '      function updateDateBadge(dateVal) {\n' +
+    '        if (!dateVal) return;\n' +
+    '        const parts = dateVal.split("-");\n' +
+    '        if (parts.length === 3) {\n' +
+    '          const y = Number(parts[0]);\n' +
+    '          const m = Number(parts[1]);\n' +
+    '          const d = Number(parts[2]);\n' +
+    '          const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];\n' +
+    '          const dt = new Date(y, m - 1, d);\n' +
+    '          const dayName = dayNames[dt.getDay()];\n' +
+    '          const sheetName = String(m).padStart(2, "0") + "-" + String(y).slice(-2);\n' +
+    '          dateBadgeEl.textContent = "Saving to: " + dateVal + " (" + dayName + ") — Sheet: " + sheetName;\n' +
+    '        }\n' +
+    '      }\n' +
     '      function initForm(data) {\n' +
-    '        dateBadgeEl.textContent = "Saving to: " + data.todayDisplay + " — " + data.monthName;\n' +
+    '        initContext = data;\n' +
+    '        taskDateEl.value = data.todayStr;\n' +
+    '        updateDateBadge(data.todayStr);\n' +
+    '        btnToday.addEventListener("click", function() {\n' +
+    '          taskDateEl.value = initContext.todayStr;\n' +
+    '          updateDateBadge(initContext.todayStr);\n' +
+    '        });\n' +
+    '        btnYesterday.addEventListener("click", function() {\n' +
+    '          taskDateEl.value = initContext.yesterdayStr;\n' +
+    '          updateDateBadge(initContext.yesterdayStr);\n' +
+    '        });\n' +
+    '        taskDateEl.addEventListener("change", function() {\n' +
+    '          updateDateBadge(taskDateEl.value);\n' +
+    '        });\n' +
     '        statusEl.innerHTML = "";\n' +
     '        data.statuses.forEach(status => {\n' +
     '          const opt = document.createElement("option");\n' +
@@ -314,9 +414,11 @@ function getInlineAddTaskHtml() {
     '          taskNameEl.focus();\n' +
     '          return;\n' +
     '        }\n' +
+    '        const selectedDate = taskDateEl.value || initContext.todayStr;\n' +
     '        setBusy(true);\n' +
     '        setMessage("", "");\n' +
     '        const payload = {\n' +
+    '          taskDate: selectedDate,\n' +
     '          taskName: taskName,\n' +
     '          projectName: projectNameEl.value.trim(),\n' +
     '          status: statusEl.value || "Not Started",\n' +
@@ -332,7 +434,7 @@ function getInlineAddTaskHtml() {
     '              projectNameEl.value = "";\n' +
     '              notesEl.value = "";\n' +
     '              statusEl.value = "Not Started";\n' +
-    '              setMessage("Saved to " + res.monthName + " (Row " + res.row + ").", "success");\n' +
+    '              setMessage("Saved to " + res.monthName + " (" + res.date + ", Row " + res.row + ").", "success");\n' +
     '              taskNameEl.focus();\n' +
     '            }\n' +
     '          })\n' +
