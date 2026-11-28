@@ -13,7 +13,7 @@ function showAddTaskDialog() {
  * @return {GoogleAppsScript.HTML.HtmlOutput}
  */
 function getAddTaskHtmlOutput() {
-  const possiblePaths = ['AddTask', 'Tasks Ledger/AddTask', 'Monthly todo Tracker/AddTask'];
+  const possiblePaths = ['01_AddTask', 'AddTask', 'Tasks Ledger/01_AddTask', 'Tasks Ledger/AddTask'];
   for (let i = 0; i < possiblePaths.length; i++) {
     try {
       return HtmlService.createHtmlOutputFromFile(possiblePaths[i]);

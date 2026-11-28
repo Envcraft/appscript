@@ -18,7 +18,7 @@ function showDSRDialog() {
  * @return {GoogleAppsScript.HTML.HtmlOutput}
  */
 function getDSRHtmlOutput() {
-  const possiblePaths = ['DSRDialog', 'Tasks Ledger/DSRDialog', 'Monthly todo Tracker/DSRDialog'];
+  const possiblePaths = ['05_DSRDialog', 'DSRDialog', 'Tasks Ledger/05_DSRDialog', 'Tasks Ledger/DSRDialog'];
   for (let i = 0; i < possiblePaths.length; i++) {
     try {
       return HtmlService.createHtmlOutputFromFile(possiblePaths[i]);

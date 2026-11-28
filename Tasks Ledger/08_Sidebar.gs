@@ -37,7 +37,7 @@ function showDSRSidebar() {
  * @return {GoogleAppsScript.HTML.HtmlOutput}
  */
 function getSidebarHtmlOutput() {
-  const possiblePaths = ['Sidebar', 'Tasks Ledger/Sidebar', 'Monthly todo Tracker/Sidebar'];
+  const possiblePaths = ['09_Sidebar', 'Sidebar', 'Tasks Ledger/09_Sidebar', 'Tasks Ledger/Sidebar'];
   for (let i = 0; i < possiblePaths.length; i++) {
     try {
       return HtmlService.createHtmlOutputFromFile(possiblePaths[i]);
