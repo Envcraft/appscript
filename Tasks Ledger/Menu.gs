@@ -1,15 +1,17 @@
 /**
- * Adds three modular top-level menus when the spreadsheet opens:
+ * Adds modular top-level menus when the spreadsheet opens:
  * 1. Daily Tasks
- * 2. Setup & Maintenance
- * 3. Monthly Sheets
+ * 2. DSR (Daily Status Report)
+ * 3. Dashboard
+ * 4. Setup & Maintenance
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
 
   createDailyTasksMenu(ui);
+  createDSRMenu(ui);
+  createDashboardMenu(ui);
   createSetupMenu(ui);
-  createMonthlySheetsMenu(ui);
 
   // Automatically roll over any uncompleted tasks from yesterday to today (silent if none found)
   try {
@@ -33,6 +35,26 @@ function createDailyTasksMenu(ui) {
 }
 
 /**
+ * Creates the DSR (Daily Status Report) top-level toolbar menu.
+ * @param {GoogleAppsScript.Base.Ui} ui
+ */
+function createDSRMenu(ui) {
+  ui.createMenu('DSR')
+    .addItem('Generate DSR (Calendar Picker)', 'showDSRDialog')
+    .addToUi();
+}
+
+/**
+ * Creates the Dashboard top-level toolbar menu.
+ * @param {GoogleAppsScript.Base.Ui} ui
+ */
+function createDashboardMenu(ui) {
+  ui.createMenu('Dashboard')
+    .addItem('Open / Refresh Dashboard', 'showDashboard')
+    .addToUi();
+}
+
+/**
  * Creates the Setup & Maintenance top-level toolbar menu.
  * @param {GoogleAppsScript.Base.Ui} ui
  */
@@ -40,15 +62,7 @@ function createSetupMenu(ui) {
   ui.createMenu('Setup & Maintenance')
     .addItem('Build / Reset Current Month', 'buildMonthlyTodoTracker')
     .addItem('Sync Lists & Formatting', 'syncTrackerFormatting')
-    .addToUi();
-}
-
-/**
- * Creates the Monthly Sheets top-level toolbar menu.
- * @param {GoogleAppsScript.Base.Ui} ui
- */
-function createMonthlySheetsMenu(ui) {
-  ui.createMenu('Monthly Sheets')
+    .addSeparator()
     .addItem('Create Current Month Sheet', 'createCurrentMonthSheet')
     .addItem('Create Next Month Sheet', 'createNextMonthSheet')
     .addToUi();

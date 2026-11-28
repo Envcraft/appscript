@@ -24,9 +24,12 @@
     ├── GEMINI.md                          # Authoritative AI & developer guide (this file)
     ├── AddTask.html                       # HTML5 modal dialog for adding tasks with autocomplete
     ├── Config.gs                          # Global constants, colors, headers, widths, and statuses
-    ├── Menu.gs                            # Google Sheets custom toolbar menu ('Todo Tracker')
+    ├── Dashboard.gs                       # Modern SaaS Command Center & Executive Analytics
+    ├── DSR.gs                             # Daily Status Report (DSR) generator, date picker & logging
+    ├── DSRDialog.html                     # HTML5 interactive DSR modal with date picker & export
+    ├── Menu.gs                            # Google Sheets custom toolbar menus
     ├── Setup.gs                           # Sheet scaffolding, grid formatting, trimming, and generation
-    ├── Tasks.gs                           # Task creation backend, blank row reuse, and modal initialization
+    ├── Tasks.gs                           # Task creation backend, blank row reuse, and rollover
     └── Utils.gs                           # Timezone resolution, status dropdowns, and date search helpers
 ```
 
@@ -35,7 +38,10 @@
 | File | Primary Role | Key Functions / Constants | Description |
 | :--- | :--- | :--- | :--- |
 | [`Config.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Config.gs) | Configuration & Constants | `HEADERS`, `COLUMN_WIDTHS`, `STATUS_OPTIONS`, `COLORS`, `FONT_FAMILY`, `FONT_SIZE`, `LISTS_SHEET_NAME` | Central registry for system colors, column widths, font configurations, and default status definitions. |
-| [`Menu.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Menu.gs) | User Interface Navigation | `onOpen`, `createDailyTasksMenu`, `createSetupMenu`, `createMonthlySheetsMenu` | Injects three modular top-level menus (`Daily Tasks`, `Setup & Maintenance`, `Monthly Sheets`) into the Google Sheets toolbar upon spreadsheet load. |
+| [`Dashboard.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Dashboard.gs) | Executive Analytics | `showDashboard`, `createOrUpdateDashboard`, `collectDashboardMetrics`, `makeUnicodeProgressBar` | Modern SaaS Command Center rendering 6 KPI cards, status distribution, and project performance tables. |
+| [`DSR.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/DSR.gs) | Daily Status Reporting | `showDSRDialog`, `getDSRInitData`, `generateDSRText`, `saveDSRToSheet`, `getDSRHtmlOutput`, `getInlineDSRHtml` | Generates project-grouped DSRs by date (Completed, WIP, Blockers, Plan), calendar picker controller, and sheet logging. |
+| [`DSRDialog.html`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/DSRDialog.html) | DSR Presentation Layer | Client-side date picker, live DSR preview, copy to clipboard, and .txt export | Interactive modal dialog (600x640) with visual date selector and one-click export actions. |
+| [`Menu.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Menu.gs) | User Interface Navigation | `onOpen`, `createDailyTasksMenu`, `createDSRMenu`, `createDashboardMenu`, `createSetupMenu` | Injects four modular top-level menus (`Daily Tasks`, `DSR`, `Dashboard`, `Setup & Maintenance`) into toolbar. |
 | [`Setup.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Setup.gs) | Scaffolding & Formatting | `buildMonthlyTodoTracker`, `createCurrentMonthSheet`, `createNextMonthSheet`, `createMonthSheet`, `ensureListsSheet`, `syncTrackerFormatting`, `setupListsSheet`, `getOrCreateSheet`, `setupMonthSheet`, `styleDateAndDay`, `trimExtraGrid`, `applyColumnWidths`, `formatSheetColumns` | Creates, formats, and resets current month (`11-26`) and lists sheets; trims extra blank grid rows and columns; enforces frozen panes and typography. |
 | [`Tasks.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Tasks.gs) | Task Operations | `showAddTaskDialog`, `getAddTaskHtmlOutput`, `getInlineAddTaskHtml`, `getAddTaskInitData`, `addTaskForToday`, `rolloverYesterdayTasks` | Displays the modal dialog via multi-path probe & inline fallback, manages daily task insertion into active month sheet (`11-26`), and handles rolling over uncompleted tasks from yesterday to today. |
 | [`Utils.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Utils.gs) | Helpers & Data Validation | `getTasksSheet`, `getMonthSheetName`, `getTodayContext`, `getYesterdayContext`, `jumpToToday`, `getStatusEntries`, `getStatusList`, `applyStatusFormatting`, `findDateRows` | Resolves monthly tasks sheet (`11-26`), spreadsheet timezones and dates (today and yesterday), applies cell data validation and conditional formatting rules, and locates date rows. |
@@ -93,11 +99,42 @@ The `Lists` sheet acts as the single source of truth for dropdown validations an
 
 ---
 
+### 3.3 Dashboard Sheet Schema (`Dashboard`)
+
+The `Dashboard` sheet is a dedicated visual Command Center styled like a modern SaaS web application. It features zero grid clutter, soft card containers, bold metrics, and side-by-side analytical tables.
+
+- **Layout Structure (14 Columns)**:
+  - **Rows 2-3**: Executive Title Banner (`#243B53` Navy) and Subtitle timestamp bar (`#F0F4F8`).
+  - **Rows 5-7**: 6 KPI Cards:
+    1. `TOTAL TASKS`: Total tasks logged across all active monthly sheets.
+    2. `COMPLETED`: Finished tasks count and % share (`#10B981` Green).
+    3. `IN PROGRESS`: Actively executing tasks (`#3B82F6` Blue).
+    4. `PENDING / QUEUED`: Backlog tasks awaiting execution (`#D97706` Amber).
+    5. `ON HOLD / BLOCKED`: Paused items and blockers requiring intervention (`#DB2777` Pink).
+    6. `COMPLETION RATE`: Velocity percentage gauge (`#6366F1` Indigo).
+  - **Rows 9-16**: Side-by-side analytical tables:
+    - **Status Distribution (Cols B-F)**: Status name, item count, percentage share, and Unicode visual progress bar (`██████░░░░`).
+    - **Project Performance (Cols H-M)**: Project name, total tasks, completed, in progress, and % complete.
+
+---
+
+### 3.4 DSR Sheet Schema (`DSR`)
+
+The `DSR` sheet serves as an automated historical log of daily status reports exported from the DSR generator.
+
+| Column # | Column Letter | Header Name | Width (px) | Alignment | Description |
+| :---: | :---: | :--- | :---: | :---: | :--- |
+| **1** | **A** | `Saved At` | 160 | Center | ISO timestamp (`yyyy-MM-dd HH:mm:ss`) when the DSR was archived. |
+| **2** | **B** | `Report Date` | 120 | Center | Date of the report in `DD/MM/YYYY` format. |
+| **3** | **C** | `DSR Content` | 600 | Left | Complete structured DSR text categorized by Project. |
+
+---
+
 ## 4. Operational Workflows & Core Mechanics
 
 ### 4.1 Custom Toolbar Menus (`Menu.gs`)
 
-The spreadsheet UI mounts three dedicated top-level toolbar menus:
+The spreadsheet UI mounts four dedicated top-level toolbar menus:
 
 ```
 1. Daily Tasks
@@ -105,11 +142,15 @@ The spreadsheet UI mounts three dedicated top-level toolbar menus:
 ├── Roll Over Yesterday's Tasks   --> rolloverYesterdayTasks()
 └── Jump to Today                 --> jumpToToday()
 
-2. Setup & Maintenance
-├── Build / Reset Current Month   --> buildMonthlyTodoTracker()
-└── Sync Lists & Formatting       --> syncTrackerFormatting()
+2. DSR
+└── Generate DSR (Calendar Picker)--> showDSRDialog()
 
-3. Monthly Sheets
+3. Dashboard
+└── Open / Refresh Dashboard      --> showDashboard()
+
+4. Setup & Maintenance
+├── Build / Reset Current Month   --> buildMonthlyTodoTracker()
+├── Sync Lists & Formatting       --> syncTrackerFormatting()
 ├── Create Current Month Sheet    --> createCurrentMonthSheet()
 └── Create Next Month Sheet       --> createNextMonthSheet()
 ```
@@ -169,6 +210,55 @@ The spreadsheet UI mounts three dedicated top-level toolbar menus:
 - Calculates current date in the spreadsheet timezone.
 - Switches active sheet to current month (`MM-YY`).
 - Selects column C of the first row matching today's date.
+
+### 4.6 Daily Status Report (DSR) Engine (`DSR.gs` & `DSRDialog.html`)
+
+1. **Interactive Date Selection & Calendar Picker**:
+   - `showDSRDialog()` opens an HTML5 modal dialog (600x640) equipped with an interactive date picker (`<input type="date">`) and quick shortcuts (`Today`, `Yesterday`).
+   - Selecting any date immediately refreshes the DSR content dynamically without reloading the spreadsheet.
+2. **Project-Grouped Structuring**:
+   - Resolves the month sheet corresponding to the chosen date.
+   - Collects all tasks recorded on that date and groups them by Project Name.
+   - Categorizes tasks strictly into the four standard DSR quadrants:
+     ```text
+     Project Name: [Project Name]
+     Date: [DD/MM/YYYY]
+
+     Tasks Completed:
+     - Tasks with completed status
+
+     Work in Progress:
+     - Tasks with in-progress status
+
+     Blockers / Issues:
+     - Tasks with blocked / on-hold status
+
+     Plan for Next Working Day:
+     - Tasks with hold, pending, and not started status
+     ```
+3. **One-Click Export Options**:
+   - `Copy to Clipboard`: Instant copying of formatted text with visual confirmation.
+   - `Save to Sheet`: Appends the full report and metadata into the permanent `DSR` sheet.
+   - `Download .txt`: Saves a timestamped plain text file locally.
+4. **Resilient Loading**:
+   - `getDSRHtmlOutput()` probes file paths and falls back automatically to `getInlineDSRHtml()` to ensure the dialog never crashes even without separate HTML file provisioning.
+
+### 4.7 Modern SaaS Command Center Dashboard (`Dashboard.gs`)
+
+1. **Architecture & Visual Design**:
+   - Invoked via `Dashboard > Open / Refresh Dashboard` (`showDashboard()`).
+   - Builds/refreshes the `Dashboard` sheet at index 0.
+   - Hides background gridlines for a clean canvas aesthetic.
+   - Employs `Roboto Mono` across all digits, metrics, and labels.
+2. **Live Metric Aggregation**:
+   - Computes `Total Tasks`, `Completed`, `In Progress`, `Pending`, `Not Started`, `On Hold / Blocked`, and `Completion Rate %`.
+   - Aggregates metrics on a per-project basis with individual completion percentages.
+3. **14-Column Layout**:
+   - **Header Banner**: Navy `#243B53` title bar with dynamic `Last Refreshed` timestamp.
+   - **6 Executive KPI Cards**: Total, Completed, In Progress, Pending/Queued, Blocked/Hold, and Completion Velocity.
+   - **Dual Analytical Tables**:
+     - *Status Distribution*: Status badges, counts, percentage shares, and Unicode progress bars (`██████░░░░`).
+     - *Project Performance*: Projects sorted by volume with task counts and completion rates.
 
 ---
 
