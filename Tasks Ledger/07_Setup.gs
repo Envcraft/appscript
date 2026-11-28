@@ -12,6 +12,11 @@ function buildMonthlyTodoTracker() {
   setupMonthSheet(sheet, year, monthIndex);
 
   ss.setActiveSheet(sheet);
+  try {
+    showSidebar('task');
+  } catch (e) {
+    // Continue if running headless
+  }
 }
 
 /**
@@ -59,6 +64,11 @@ function createMonthSheet(ss, year, monthIndex) {
   setupMonthSheet(sheet, year, monthIndex);
   ss.setActiveSheet(sheet);
   ss.toast(`Created "${monthName}".`, 'Todo Tracker', 3);
+  try {
+    showSidebar('task');
+  } catch (e) {
+    // Continue if running headless
+  }
   return sheet;
 }
 
@@ -102,6 +112,11 @@ function syncTrackerFormatting() {
   });
 
   ss.toast('Synced Lists, Project dropdowns, widths, alignments, and trimmed grid.', 'Todo Tracker', 3);
+  try {
+    showSidebar();
+  } catch (e) {
+    // Continue if running headless
+  }
 }
 
 /**

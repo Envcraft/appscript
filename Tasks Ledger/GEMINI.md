@@ -44,7 +44,7 @@
 | [`03_Dashboard.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/03_Dashboard.gs) | Executive Analytics | `showDashboard`, `createOrUpdateDashboard`, `collectDashboardMetrics`, `trimDashboardRows`, `makeUnicodeProgressBar` | Modern SaaS Command Center rendering 6 KPI cards, status distribution, and project performance tables; auto-trims extra rows and columns for a clean canvas; launches DSR sidebar. |
 | [`04_DSR.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/04_DSR.gs) | Daily Status Reporting | `showDSRDialog`, `getDSRInitData`, `generateDSRText`, `saveDSRToSheet`, `getDSRHtmlOutput`, `getInlineDSRHtml` | Generates project-grouped DSRs by date (Completed, WIP, Blockers, Plan), calendar picker controller, and sheet logging. |
 | [`05_DSRDialog.html`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/05_DSRDialog.html) | DSR Presentation Layer | Client-side date picker, live DSR preview, copy to clipboard, and .txt export | Interactive modal dialog (600x640) with visual date selector and one-click export actions. |
-| [`06_Menu.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/06_Menu.gs) | User Interface Navigation | `onOpen`, `createDailyTasksMenu`, `createDSRMenu`, `createDashboardMenu`, `createSetupMenu` | Injects four modular top-level menus (`Daily Tasks`, `DSR`, `Dashboard`, `Setup & Maintenance`) into toolbar; auto-launches sidebar on open. |
+| [`06_Menu.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/06_Menu.gs) | User Interface Navigation | `onOpen`, `installSidebarTrigger`, `onSpreadsheetOpen`, `createDailyTasksMenu`, `createDSRMenu`, `createDashboardMenu`, `createSetupMenu` | Injects four modular top-level menus (`Daily Tasks`, `DSR`, `Dashboard`, `Setup & Maintenance`) into toolbar; prioritizes auto-launching sidebar immediately on open and provides installable auto-open trigger. |
 | [`07_Setup.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/07_Setup.gs) | Scaffolding & Formatting | `buildMonthlyTodoTracker`, `createCurrentMonthSheet`, `createNextMonthSheet`, `createMonthSheet`, `ensureListsSheet`, `syncTrackerFormatting`, `setupListsSheet`, `getOrCreateSheet`, `setupMonthSheet`, `styleDateAndDay`, `trimExtraGrid`, `applyColumnWidths`, `formatSheetColumns` | Creates, formats, and resets current month (`11-26`) and lists sheets; populates Status (Col A) and Projects (Col B); trims extra blank grid rows and columns; enforces frozen panes and typography. |
 | [`08_Sidebar.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/08_Sidebar.gs) | Persistent Sidebar Engine | `showSidebar`, `showAddTaskSidebar`, `showDSRSidebar`, `getSidebarInitData`, `getSidebarHtmlOutput`, `getInlineSidebarHtml` | Manages right-hand 300px sidebar; auto-detects active sheet to show Add Task (on month sheets) or Generate DSR (on Dashboard). |
 | [`09_Sidebar.html`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/09_Sidebar.html) | Right Sidebar UI | Live sheet syncing, tab switcher (`Add Task` / `DSR`), rapid task logging, project datalist, instant DSR preview | Docked right-side form interface eliminating modal interruptions; supports continuous entry and DSR export. |
@@ -142,21 +142,27 @@ The spreadsheet UI mounts four dedicated top-level toolbar menus:
 
 ```
 1. Daily Tasks
-├── Add Task (Today)              --> showAddTaskDialog()
+├── ⚡ Command Center Sidebar      --> showAddTaskSidebar()
+├── Add Task (Modal Dialog)       --> showAddTaskDialog()
 ├── Roll Over Yesterday's Tasks   --> rolloverYesterdayTasks()
 └── Jump to Today                 --> jumpToToday()
 
 2. DSR
-└── Generate DSR (Calendar Picker)--> showDSRDialog()
+├── ⚡ Command Center Sidebar      --> showDSRSidebar()
+└── Generate DSR (Modal Dialog)   --> showDSRDialog()
 
 3. Dashboard
-└── Open / Refresh Dashboard      --> showDashboard()
+├── Open / Refresh Dashboard      --> showDashboard()
+├── ⚡ Command Center Sidebar      --> showDSRSidebar()
+└── Remove Extra Rows from Dashboard --> trimDashboardRows()
 
 4. Setup & Maintenance
+├── ⚡ Command Center Sidebar      --> showSidebar()
+├── Sync Lists, Projects & Formatting --> syncTrackerFormatting()
 ├── Build / Reset Current Month   --> buildMonthlyTodoTracker()
-├── Sync Lists & Formatting       --> syncTrackerFormatting()
 ├── Create Current Month Sheet    --> createCurrentMonthSheet()
-└── Create Next Month Sheet       --> createNextMonthSheet()
+├── Create Next Month Sheet       --> createNextMonthSheet()
+└── Install Always-Visible Sidebar Trigger --> installSidebarTrigger()
 ```
 
 ### 4.2 Sheet Creation & Scaffolding Lifecycle
@@ -263,6 +269,25 @@ The spreadsheet UI mounts four dedicated top-level toolbar menus:
    - **Dual Analytical Tables**:
      - *Status Distribution*: Status badges, counts, percentage shares, and Unicode progress bars (`██████░░░░`).
      - *Project Performance*: Projects sorted by volume with task counts and completion rates.
+
+---
+
+### 4.8 Always-Visible Command Center Sidebar Engine (`Sidebar.gs` & `Sidebar.html`)
+
+1. **Immediate Auto-Launch on Open**:
+   - Prioritized at the very top of `onOpen(e)`: opens the sidebar before running background maintenance or task rollover so the UI is visible immediately without delay.
+   - Defensive checks guard against `null` active sheet references on initial document loading.
+2. **Installable Trigger Resilience (`installSidebarTrigger`)**:
+   - Simple triggers run in restricted authorization modes (`AuthMode.LIMITED`).
+   - Running `Setup & Maintenance > Install Always-Visible Sidebar Trigger` installs an installable `onSpreadsheetOpen` trigger bound to the document. This guarantees the sidebar auto-opens with full authorization.
+3. **Zero-Lag Instant Client-Side Rendering**:
+   - Default tab (`tabBtnTask`) and panel (`panelTask`) are marked `active` in the markup, eliminating the blank grey screen while waiting for server round-trips.
+   - Pre-populates local ISO date inputs immediately on load so the form is interactable in 0 ms, with server timezone adjustments and project autocomplete applied seamlessly when `getSidebarInitData` returns.
+4. **Active Workflow Persistence**:
+   - Key navigation and maintenance routines (`jumpToToday`, `showDashboard`, `rolloverYesterdayTasks`, `buildMonthlyTodoTracker`, `syncTrackerFormatting`, `createCurrentMonthSheet`, `createNextMonthSheet`, and `trimDashboardRows`) automatically ensure the sidebar remains visible.
+   - Quick access items (`⚡ Command Center Sidebar`) are mounted on all four top-level menus.
+5. **Window Focus Auto-Sync**:
+   - Listens to window focus events (`window.addEventListener('focus', ...)`) to silently refresh the active sheet context whenever the user switches back to the sidebar.
 
 ---
 

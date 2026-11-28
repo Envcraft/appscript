@@ -5,13 +5,23 @@
 
 /**
  * Opens the right-side sidebar, auto-selecting the appropriate tab (Add Task or DSR)
- * based on the active sheet.
- * @param {string=} requestedTab Optional 'addTask' or 'dsr'.
+ * based on the active sheet or requested tab.
+ * @param {string=} requestedTab Optional 'task' or 'dsr'.
  */
 function showSidebar(requestedTab) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const activeSheetName = ss.getActiveSheet().getName();
+  const activeSheet = ss ? ss.getActiveSheet() : null;
+  const activeSheetName = activeSheet ? activeSheet.getName() : '';
   const defaultTab = requestedTab || (activeSheetName === 'Dashboard' ? 'dsr' : 'task');
+
+  // Persist requestedTab preference for client-side bootstrapping
+  if (requestedTab) {
+    try {
+      PropertiesService.getUserProperties().setProperty('LAST_REQUESTED_SIDEBAR_TAB', requestedTab);
+    } catch (e) {
+      // Graceful fallback if user properties unavailable
+    }
+  }
 
   const html = getSidebarHtmlOutput()
     .setTitle('Tasks Ledger Command Center');
@@ -55,7 +65,7 @@ function getSidebarHtmlOutput() {
  */
 function getSidebarInitData() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const activeSheet = ss.getActiveSheet();
+  const activeSheet = ss ? ss.getActiveSheet() : null;
   const activeSheetName = activeSheet ? activeSheet.getName() : '';
   const { todayStr } = getTodayContext(ss);
   const yesterdayCtx = getYesterdayContext(ss);
@@ -64,6 +74,17 @@ function getSidebarInitData() {
   const statuses = getStatusList(ss);
   const isDashboard = activeSheetName === 'Dashboard';
 
+  let requestedTab = null;
+  try {
+    const userProps = PropertiesService.getUserProperties();
+    requestedTab = userProps.getProperty('LAST_REQUESTED_SIDEBAR_TAB');
+    if (requestedTab) {
+      userProps.deleteProperty('LAST_REQUESTED_SIDEBAR_TAB');
+    }
+  } catch (e) {
+    // Graceful fallback
+  }
+
   return {
     activeSheetName: activeSheetName,
     todayStr: todayStr,
@@ -71,7 +92,7 @@ function getSidebarInitData() {
     projects: projects,
     statuses: statuses,
     defaultStatus: statuses.includes('Not Started') ? 'Not Started' : (statuses[0] || 'Not Started'),
-    initialView: isDashboard ? 'dsr' : 'task'
+    initialView: requestedTab || (isDashboard ? 'dsr' : 'task')
   };
 }
 
@@ -90,10 +111,10 @@ function getInlineSidebarHtml() {
     '    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />\n' +
     '    <style>\n' +
     '      * { box-sizing: border-box; }\n' +
-    '      body { margin: 0; padding: 12px; font-family: "Roboto Mono", monospace; font-size: 12px; color: #1f2933; background: #f8fafc; }\n' +
+    '      body { margin: 0; padding: 12px; font-family: "Roboto Mono", monospace; font-size: 12px; color: #1f2933; background: #f8fafc; overflow-x: hidden; }\n' +
     '      .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }\n' +
     '      .brand { font-weight: 700; font-size: 13px; color: #243b53; }\n' +
-    '      .refresh-btn { background: none; border: 1px solid #cbd2d9; border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; color: #52606d; }\n' +
+    '      .refresh-btn { background: none; border: 1px solid #cbd2d9; border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; color: #52606d; font-family: inherit; }\n' +
     '      .tabs { display: flex; gap: 4px; background: #e2e8f0; padding: 3px; border-radius: 6px; margin-bottom: 12px; }\n' +
     '      .tab-btn { flex: 1; padding: 6px 8px; border: none; border-radius: 4px; background: transparent; font-family: inherit; font-size: 11px; font-weight: 600; color: #52606d; cursor: pointer; text-align: center; }\n' +
     '      .tab-btn.active { background: #ffffff; color: #243b53; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }\n' +
@@ -103,7 +124,7 @@ function getInlineSidebarHtml() {
     '      label { display: block; font-weight: 600; color: #334e68; margin-bottom: 4px; font-size: 11px; }\n' +
     '      .required { color: #d64545; }\n' +
     '      .date-group { display: flex; gap: 4px; align-items: center; }\n' +
-    '      .date-group input[type="date"] { flex: 1; }\n' +
+    '      .date-group input[type="date"] { flex: 1; min-width: 0; }\n' +
     '      .quick-date-btn { background: #f0f4f8; border: 1px solid #cbd2d9; border-radius: 4px; padding: 6px 7px; font-family: inherit; font-size: 10px; font-weight: 600; color: #243b53; cursor: pointer; white-space: nowrap; }\n' +
     '      input[type="text"], input[type="date"], select, textarea { width: 100%; padding: 6px 8px; border: 1px solid #cbd2d9; border-radius: 5px; font-size: 11px; font-family: inherit; color: #102a43; background: #ffffff; }\n' +
     '      input[type="text"]:focus, input[type="date"]:focus, select:focus, textarea:focus { outline: none; border-color: #243b53; }\n' +
@@ -125,14 +146,14 @@ function getInlineSidebarHtml() {
     '  <body>\n' +
     '    <div class="header">\n' +
     '      <span class="brand">⚡ Tasks Ledger</span>\n' +
-    '      <button type="button" class="refresh-btn" id="btnSync" title="Sync with active sheet">🔄 Sync</button>\n' +
+    '      <button type="button" class="refresh-btn" id="btnSync" title="Sync with active sheet" onclick="syncActiveSheet(true)">🔄 Sync</button>\n' +
     '    </div>\n' +
     '    <div class="tabs">\n' +
-    '      <button type="button" class="tab-btn" id="tabBtnTask" onclick="switchView(\'task\')">➕ Add Task</button>\n' +
+    '      <button type="button" class="tab-btn active" id="tabBtnTask" onclick="switchView(\'task\')">➕ Add Task</button>\n' +
     '      <button type="button" class="tab-btn" id="tabBtnDSR" onclick="switchView(\'dsr\')">📄 DSR</button>\n' +
     '    </div>\n' +
-    '    <div class="panel" id="panelTask">\n' +
-    '      <div class="badge" id="taskBadge">Loading sheet...</div>\n' +
+    '    <div class="panel active" id="panelTask">\n' +
+    '      <div class="badge" id="taskBadge">Initializing Tasks Ledger...</div>\n' +
     '      <form id="sidebarTaskForm">\n' +
     '        <div class="field">\n' +
     '          <label for="sbDate">Date <span class="required">*</span></label>\n' +
@@ -183,7 +204,13 @@ function getInlineSidebarHtml() {
     '      <div class="msg" id="dsrMsg"></div>\n' +
     '    </div>\n' +
     '    <script>\n' +
-    '      let state = { activeSheetName: "", todayStr: "", yesterdayStr: "", projects: [], statuses: [], defaultStatus: "Not Started", initialView: "task" };\n' +
+    '      function getLocalISODate(offset) {\n' +
+    '        const d = new Date(); if (offset) d.setDate(d.getDate() + offset);\n' +
+    '        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;\n' +
+    '      }\n' +
+    '      const clientToday = getLocalISODate(0);\n' +
+    '      const clientYest = getLocalISODate(-1);\n' +
+    '      let state = { activeSheetName: "", todayStr: clientToday, yesterdayStr: clientYest, projects: [], statuses: [], defaultStatus: "Not Started", initialView: "task" };\n' +
     '      const panelTask = document.getElementById("panelTask");\n' +
     '      const panelDSR = document.getElementById("panelDSR");\n' +
     '      const tabBtnTask = document.getElementById("tabBtnTask");\n' +
@@ -205,18 +232,15 @@ function getInlineSidebarHtml() {
     '      const btnGenDsr = document.getElementById("btnGenDsr");\n' +
     '      const btnCopyDsr = document.getElementById("btnCopyDsr");\n' +
     '      const btnSaveDsrSheet = document.getElementById("btnSaveDsrSheet");\n' +
+    '      sbDate.value = clientToday; sbDsrDate.value = clientToday; updateTaskBadge(clientToday);\n' +
     '      function switchView(view) {\n' +
     '        if (view === "dsr") {\n' +
-    '          panelTask.classList.remove("active");\n' +
-    '          panelDSR.classList.add("active");\n' +
-    '          tabBtnTask.classList.remove("active");\n' +
-    '          tabBtnDSR.classList.add("active");\n' +
+    '          panelTask.classList.remove("active"); panelDSR.classList.add("active");\n' +
+    '          tabBtnTask.classList.remove("active"); tabBtnDSR.classList.add("active");\n' +
     '          if (!sbDsrText.value.trim()) loadSidebarDSR();\n' +
     '        } else {\n' +
-    '          panelDSR.classList.remove("active");\n' +
-    '          panelTask.classList.add("active");\n' +
-    '          tabBtnDSR.classList.remove("active");\n' +
-    '          tabBtnTask.classList.add("active");\n' +
+    '          panelDSR.classList.remove("active"); panelTask.classList.add("active");\n' +
+    '          tabBtnDSR.classList.remove("active"); tabBtnTask.classList.add("active");\n' +
     '          sbTaskName.focus();\n' +
     '        }\n' +
     '      }\n' +
@@ -233,35 +257,36 @@ function getInlineSidebarHtml() {
     '        }\n' +
     '      }\n' +
     '      function initSidebar(data) {\n' +
-    '        state = data;\n' +
-    '        sbDate.value = data.todayStr;\n' +
-    '        sbDsrDate.value = data.todayStr;\n' +
-    '        updateTaskBadge(data.todayStr);\n' +
-    '        sbProjectList.innerHTML = "";\n' +
-    '        data.projects.forEach(p => {\n' +
-    '          const opt = document.createElement("option"); opt.value = p; sbProjectList.appendChild(opt);\n' +
-    '        });\n' +
-    '        sbStatus.innerHTML = "";\n' +
-    '        data.statuses.forEach(s => {\n' +
-    '          const opt = document.createElement("option"); opt.value = s; opt.textContent = s;\n' +
-    '          if (s === data.defaultStatus) opt.selected = true;\n' +
-    '          sbStatus.appendChild(opt);\n' +
-    '        });\n' +
+    '        if (!data) return;\n' +
+    '        state = Object.assign({}, state, data);\n' +
+    '        if (data.todayStr) { sbDate.value = data.todayStr; sbDsrDate.value = data.todayStr; updateTaskBadge(data.todayStr); }\n' +
+    '        if (Array.isArray(data.projects)) {\n' +
+    '          sbProjectList.innerHTML = "";\n' +
+    '          data.projects.forEach(p => { const opt = document.createElement("option"); opt.value = p; sbProjectList.appendChild(opt); });\n' +
+    '        }\n' +
+    '        if (Array.isArray(data.statuses) && data.statuses.length > 0) {\n' +
+    '          sbStatus.innerHTML = "";\n' +
+    '          data.statuses.forEach(s => {\n' +
+    '            const opt = document.createElement("option"); opt.value = s; opt.textContent = s;\n' +
+    '            if (s === data.defaultStatus) opt.selected = true;\n' +
+    '            sbStatus.appendChild(opt);\n' +
+    '          });\n' +
+    '        }\n' +
     '        document.getElementById("btnDateToday").onclick = () => { sbDate.value = state.todayStr; updateTaskBadge(state.todayStr); };\n' +
     '        document.getElementById("btnDateYest").onclick = () => { sbDate.value = state.yesterdayStr; updateTaskBadge(state.yesterdayStr); };\n' +
     '        document.getElementById("btnDsrToday").onclick = () => { sbDsrDate.value = state.todayStr; loadSidebarDSR(); };\n' +
     '        document.getElementById("btnDsrYest").onclick = () => { sbDsrDate.value = state.yesterdayStr; loadSidebarDSR(); };\n' +
     '        sbDate.onchange = () => updateTaskBadge(sbDate.value);\n' +
-    '        document.getElementById("btnSync").onclick = syncActiveSheet;\n' +
     '        if (data.initialView === "dsr" || data.activeSheetName === "Dashboard") {\n' +
     '          switchView("dsr");\n' +
     '        } else {\n' +
     '          switchView("task");\n' +
     '        }\n' +
     '      }\n' +
-    '      function syncActiveSheet() {\n' +
+    '      function syncActiveSheet(showNotification) {\n' +
     '        google.script.run\n' +
-    '          .withSuccessHandler(data => { initSidebar(data); setTaskMessage("Synced with: " + data.activeSheetName, "success"); })\n' +
+    '          .withSuccessHandler(data => { initSidebar(data); if (showNotification) setTaskMessage("Synced with: " + data.activeSheetName, "success"); })\n' +
+    '          .withFailureHandler(err => { if (showNotification) setTaskMessage("Sync note: " + (err.message || "current values"), "error"); })\n' +
     '          .getSidebarInitData();\n' +
     '      }\n' +
     '      document.getElementById("sidebarTaskForm").onsubmit = (e) => { e.preventDefault(); saveTaskFromSidebar(true); };\n' +
@@ -327,8 +352,9 @@ function getInlineSidebarHtml() {
     '      function setDsrMessage(txt, type) { dsrMsg.textContent = txt; dsrMsg.className = "msg " + (type || ""); }\n' +
     '      google.script.run\n' +
     '        .withSuccessHandler(initSidebar)\n' +
-    '        .withFailureHandler(err => setTaskMessage(err.message, "error"))\n' +
+    '        .withFailureHandler(err => setTaskMessage(err.message || "Loaded with defaults.", ""))\n' +
     '        .getSidebarInitData();\n' +
+    '      window.addEventListener("focus", function() { syncActiveSheet(false); });\n' +
     '    </script>\n' +
     '  </body>\n' +
     '</html>';

@@ -19,6 +19,7 @@
         font-size: 12px;
         color: #1f2933;
         background: #f8fafc;
+        overflow-x: hidden;
       }
       .header {
         display: flex;
@@ -42,6 +43,7 @@
         font-size: 11px;
         cursor: pointer;
         color: #52606d;
+        font-family: inherit;
       }
       .refresh-btn:hover {
         background: #e2e8f0;
@@ -101,6 +103,7 @@
       }
       .date-group input[type="date"] {
         flex: 1;
+        min-width: 0;
       }
       .quick-date-btn {
         background: #f0f4f8;
@@ -232,18 +235,18 @@
   <body>
     <div class="header">
       <span class="brand">⚡ Tasks Ledger</span>
-      <button type="button" class="refresh-btn" id="btnSync" title="Sync with active sheet">🔄 Sync</button>
+      <button type="button" class="refresh-btn" id="btnSync" title="Sync with active sheet" onclick="syncActiveSheet(true)">🔄 Sync</button>
     </div>
 
-    <!-- Tab navigation -->
+    <!-- Tab navigation: Add Task is active by default to guarantee instant visibility -->
     <div class="tabs">
-      <button type="button" class="tab-btn" id="tabBtnTask" onclick="switchView('task')">➕ Add Task</button>
+      <button type="button" class="tab-btn active" id="tabBtnTask" onclick="switchView('task')">➕ Add Task</button>
       <button type="button" class="tab-btn" id="tabBtnDSR" onclick="switchView('dsr')">📄 DSR</button>
     </div>
 
-    <!-- Panel 1: Add Task Form (default for Month sheets) -->
-    <div class="panel" id="panelTask">
-      <div class="badge" id="taskBadge">Loading sheet...</div>
+    <!-- Panel 1: Add Task Form (default active) -->
+    <div class="panel active" id="panelTask">
+      <div class="badge" id="taskBadge">Initializing Tasks Ledger...</div>
 
       <form id="sidebarTaskForm">
         <div class="field">
@@ -285,7 +288,7 @@
       </form>
     </div>
 
-    <!-- Panel 2: Generate DSR Form (default for Dashboard) -->
+    <!-- Panel 2: Generate DSR Form -->
     <div class="panel" id="panelDSR">
       <div class="badge" id="dsrBadge">Generate Daily Status Report</div>
 
@@ -311,17 +314,30 @@
     </div>
 
     <script>
+      // Immediate local client-side date pre-population to guarantee 0-ms instant visibility
+      function getLocalISODate(offsetDays) {
+        const d = new Date();
+        if (offsetDays) d.setDate(d.getDate() + offsetDays);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      const clientToday = getLocalISODate(0);
+      const clientYest = getLocalISODate(-1);
+
       let state = {
         activeSheetName: '',
-        todayStr: '',
-        yesterdayStr: '',
+        todayStr: clientToday,
+        yesterdayStr: clientYest,
         projects: [],
-        statuses: [],
+        statuses: ['Not Started', 'Pending', 'In Progress', 'On Hold', 'Completed', 'Cancelled'],
         defaultStatus: 'Not Started',
         initialView: 'task'
       };
 
-      // Elements
+      // DOM Elements
       const panelTask = document.getElementById('panelTask');
       const panelDSR = document.getElementById('panelDSR');
       const tabBtnTask = document.getElementById('tabBtnTask');
@@ -343,6 +359,11 @@
       const btnGenDsr = document.getElementById('btnGenDsr');
       const btnCopyDsr = document.getElementById('btnCopyDsr');
       const btnSaveDsrSheet = document.getElementById('btnSaveDsrSheet');
+
+      // Pre-set inputs immediately so sidebar is never blank
+      sbDate.value = clientToday;
+      sbDsrDate.value = clientToday;
+      updateTaskBadge(clientToday);
 
       function switchView(view) {
         if (view === 'dsr') {
@@ -378,39 +399,58 @@
       }
 
       function initSidebar(data) {
-        state = data;
-        sbDate.value = data.todayStr;
-        sbDsrDate.value = data.todayStr;
-        updateTaskBadge(data.todayStr);
+        if (!data) return;
+        state = Object.assign({}, state, data);
+
+        if (data.todayStr) {
+          sbDate.value = data.todayStr;
+          sbDsrDate.value = data.todayStr;
+          updateTaskBadge(data.todayStr);
+        }
 
         // Populate projects datalist
-        sbProjectList.innerHTML = '';
-        data.projects.forEach(p => {
-          const opt = document.createElement('option');
-          opt.value = p;
-          sbProjectList.appendChild(opt);
-        });
+        if (Array.isArray(data.projects)) {
+          sbProjectList.innerHTML = '';
+          data.projects.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p;
+            sbProjectList.appendChild(opt);
+          });
+        }
 
         // Populate statuses dropdown
-        sbStatus.innerHTML = '';
-        data.statuses.forEach(s => {
-          const opt = document.createElement('option');
-          opt.value = s;
-          opt.textContent = s;
-          if (s === data.defaultStatus) opt.selected = true;
-          sbStatus.appendChild(opt);
-        });
+        if (Array.isArray(data.statuses) && data.statuses.length > 0) {
+          sbStatus.innerHTML = '';
+          data.statuses.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s;
+            opt.textContent = s;
+            if (s === data.defaultStatus) opt.selected = true;
+            sbStatus.appendChild(opt);
+          });
+        }
 
         // Wire quick date buttons
-        document.getElementById('btnDateToday').onclick = () => { sbDate.value = state.todayStr; updateTaskBadge(state.todayStr); };
-        document.getElementById('btnDateYest').onclick = () => { sbDate.value = state.yesterdayStr; updateTaskBadge(state.yesterdayStr); };
-        document.getElementById('btnDsrToday').onclick = () => { sbDsrDate.value = state.todayStr; loadSidebarDSR(); };
-        document.getElementById('btnDsrYest').onclick = () => { sbDsrDate.value = state.yesterdayStr; loadSidebarDSR(); };
+        document.getElementById('btnDateToday').onclick = () => {
+          sbDate.value = state.todayStr;
+          updateTaskBadge(state.todayStr);
+        };
+        document.getElementById('btnDateYest').onclick = () => {
+          sbDate.value = state.yesterdayStr;
+          updateTaskBadge(state.yesterdayStr);
+        };
+        document.getElementById('btnDsrToday').onclick = () => {
+          sbDsrDate.value = state.todayStr;
+          loadSidebarDSR();
+        };
+        document.getElementById('btnDsrYest').onclick = () => {
+          sbDsrDate.value = state.yesterdayStr;
+          loadSidebarDSR();
+        };
 
         sbDate.onchange = () => updateTaskBadge(sbDate.value);
-        document.getElementById('btnSync').onclick = syncActiveSheet;
 
-        // Switch to recommended view based on sheet
+        // Switch to recommended view based on sheet or requestedTab
         if (data.initialView === 'dsr' || data.activeSheetName === 'Dashboard') {
           switchView('dsr');
         } else {
@@ -418,11 +458,18 @@
         }
       }
 
-      function syncActiveSheet() {
+      function syncActiveSheet(showNotification) {
         google.script.run
           .withSuccessHandler(data => {
             initSidebar(data);
-            setTaskMessage('Synced with sheet: ' + data.activeSheetName, 'success');
+            if (showNotification) {
+              setTaskMessage('Synced with sheet: ' + data.activeSheetName, 'success');
+            }
+          })
+          .withFailureHandler(err => {
+            if (showNotification) {
+              setTaskMessage('Sync note: ' + (err.message || 'using current values'), 'error');
+            }
           })
           .getSidebarInitData();
       }
@@ -550,11 +597,16 @@
         dsrMsg.className = 'msg ' + (type || '');
       }
 
-      // Bootstrap
+      // Initial async load with silent background sync
       google.script.run
         .withSuccessHandler(initSidebar)
-        .withFailureHandler(err => setTaskMessage(err.message, 'error'))
+        .withFailureHandler(err => setTaskMessage(err.message || 'Loaded with defaults.', ''))
         .getSidebarInitData();
+
+      // Automatically sync when user focuses the sidebar window
+      window.addEventListener('focus', function() {
+        syncActiveSheet(false);
+      });
     </script>
   </body>
 </html>

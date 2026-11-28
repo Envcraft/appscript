@@ -76,6 +76,11 @@ function jumpToToday() {
   const row = findDateRows(sheet, todayStr, tz)[0] || 2;
   ss.setActiveSheet(sheet);
   sheet.setActiveSelection(sheet.getRange(row, 3));
+  try {
+    showSidebar('task');
+  } catch (e) {
+    // Continue if running headless
+  }
 }
 
 /**

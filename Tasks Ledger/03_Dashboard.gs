@@ -309,6 +309,11 @@ function trimDashboardRows(ss) {
   sheet.setRowHeight(keepRows, 16);
   ss.setActiveSheet(sheet);
   ss.toast(`Cleaned Dashboard: trimmed to ${keepRows} rows and 14 columns.`, 'Dashboard', 3);
+  try {
+    showDSRSidebar();
+  } catch (e) {
+    // Continue if running headless
+  }
 }
 
 /**

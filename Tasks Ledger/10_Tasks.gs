@@ -265,6 +265,13 @@ function rolloverYesterdayTasks(isSilent) {
   });
 
   ss.toast(`Rolled over ${tasksToMove.length} task(s) from yesterday (${yesterdayCtx.dateStr}) to today.`, 'Todo Tracker', 4);
+  if (!isSilent) {
+    try {
+      showSidebar('task');
+    } catch (e) {
+      // Continue if running headless
+    }
+  }
   return { movedCount: tasksToMove.length };
 }
 
