@@ -1,0 +1,207 @@
+# GEMINI.md — Google Apps Script Repository Manual & Architecture Reference
+
+> **Role & Scope:** This document is the authoritative engineering manual and operational specification for AI agents (Gemini / Antigravity) and human developers maintaining the `appscript` repository. It provides complete, verified context on the repository structure, Google Apps Script architecture, spreadsheet schemas, UI dialogs, operational workflows, and development guidelines.
+
+---
+
+## 1. Project Overview
+
+- **Repository Name:** `appscript`
+- **Remote Repository:** `https://github.com/Envcraft/appscript.git`
+- **Local Root:** `/home/rvkt/Documents/appscript`
+- **Host Platform:** Google Sheets / Google Workspace
+- **Runtime Environment:** Google Apps Script (V8 Runtime)
+- **Primary Subproject:** **Tasks Ledger** (`Tasks Ledger/`)
+- **Core Purpose:** An automated, high-efficiency personal and project task tracking system built into Google Sheets. Provides automated tasks ledger sheet generation, pre-populated daily rows, status validation backed by a dynamic reference sheet, interactive task creation dialogs with project auto-complete, and clean typographic styling using `Roboto Mono`.
+
+---
+
+## 2. Directory Structure & File Mapping
+
+```
+/home/rvkt/Documents/appscript/
+└── Tasks Ledger/                          # Tasks Ledger Apps Script subproject
+    ├── GEMINI.md                          # Authoritative AI & developer guide (this file)
+    ├── AddTask.html                       # HTML5 modal dialog for adding tasks with autocomplete
+    ├── Config.gs                          # Global constants, colors, headers, widths, and statuses
+    ├── Menu.gs                            # Google Sheets custom toolbar menu ('Todo Tracker')
+    ├── Setup.gs                           # Sheet scaffolding, grid formatting, trimming, and generation
+    ├── Tasks.gs                           # Task creation backend, blank row reuse, and modal initialization
+    └── Utils.gs                           # Timezone resolution, status dropdowns, and date search helpers
+```
+
+### File Mapping & Responsibilities
+
+| File | Primary Role | Key Functions / Constants | Description |
+| :--- | :--- | :--- | :--- |
+| [`Config.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Config.gs) | Configuration & Constants | `HEADERS`, `COLUMN_WIDTHS`, `STATUS_OPTIONS`, `COLORS`, `FONT_FAMILY`, `FONT_SIZE`, `LISTS_SHEET_NAME`, `TASKS_SHEET_NAME` | Central registry for system colors, column widths, font configurations, default status definitions, and primary sheet name (`Tasks Ledger`). |
+| [`Menu.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Menu.gs) | User Interface Navigation | `onOpen`, `createDailyTasksMenu`, `createSetupMenu`, `createMonthlySheetsMenu` | Injects three modular top-level menus (`Daily Tasks`, `Setup & Maintenance`, `Monthly Sheets`) into the Google Sheets toolbar upon spreadsheet load. |
+| [`Setup.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Setup.gs) | Scaffolding & Formatting | `buildMonthlyTodoTracker`, `createCurrentMonthSheet`, `createNextMonthSheet`, `createMonthSheet`, `ensureListsSheet`, `syncTrackerFormatting`, `setupListsSheet`, `getOrCreateSheet`, `setupMonthSheet`, `styleDateAndDay`, `trimExtraGrid`, `applyColumnWidths`, `formatSheetColumns` | Creates, formats, and resets Tasks Ledger and lists sheets; trims extra blank grid rows and columns; enforces frozen panes and typography. |
+| [`Tasks.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Tasks.gs) | Task Operations | `showAddTaskDialog`, `getAddTaskHtmlOutput`, `getInlineAddTaskHtml`, `getAddTaskInitData`, `addTaskForToday`, `rolloverYesterdayTasks` | Displays the modal dialog via multi-path probe & inline fallback, manages daily task insertion, and handles rolling over uncompleted tasks from yesterday to today. |
+| [`Utils.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Utils.gs) | Helpers & Data Validation | `getTasksSheet`, `getMonthSheetName`, `getTodayContext`, `getYesterdayContext`, `jumpToToday`, `getStatusEntries`, `getStatusList`, `applyStatusFormatting`, `findDateRows` | Resolves primary tasks sheet (`Tasks Ledger`), spreadsheet timezones and dates (today and yesterday), applies cell data validation and conditional formatting rules, and locates date rows. |
+| [`AddTask.html`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/AddTask.html) | Modal Presentation Layer | Client-side form controller, datalist bindings, async Google Script runners | Modal dialog UI (440x470) styled with `Roboto Mono`; supports rapid keyboard entry, project name auto-complete, and batch entry via "Save & Add Another". |
+
+---
+
+## 3. Data Schema & Spreadsheet Architecture
+
+### 3.1 Tasks Ledger Sheet Schema (`Tasks Ledger`)
+
+The system designates **`Tasks Ledger`** (`TASKS_SHEET_NAME`) as the central repository for daily and historical tasks. It also supports dynamic fallback to monthly sheets (`MM-YY`, e.g. `11-26`) if present.
+
+| Column # | Column Letter | Header Name | Width (px) | Alignment | Data Type / Format | Description |
+| :---: | :---: | :--- | :---: | :---: | :--- | :--- |
+| **1** | **A** | `Date` | 120 | Center | Date (`yyyy-mm-dd`) | ISO formatted calendar date; styled in bold navy (`#243B53`). |
+| **2** | **B** | `Day` | 60 | Center | Text (`Sun`..`Sat`) | Three-letter abbreviation of the day of the week; styled in muted gray (`#52606D`). |
+| **3** | **C** | `Task Name` | 360 | Center | Text | Primary task title/description. Required field. |
+| **4** | **D** | `Project Name` | 120 | Center | Text | Associated project or initiative. Auto-suggested in UI dialog. |
+| **5** | **E** | `Notes` | 120 | Center | Text | Optional notes, sub-tasks, or execution details. |
+| **6** | **F** | `Status` | 120 | Center | Dropdown / Validation | Validated against `Lists` sheet; formatted with dynamic conditional colors. |
+
+#### Sheet Grid & View Settings:
+- **Frozen Rows:** Row 1 (Header).
+- **Frozen Columns:** Columns 1 & 2 (`Date` and `Day`).
+- **Header Row Height:** 28 px (`#243B53` background, `#FFFFFF` bold text).
+- **Data Row Heights:** 24 px.
+- **Font:** `Roboto Mono`, size `10pt`.
+- **Borders:** Thin solid border `#D9E2EC` on all cells.
+- **Grid Trimming:** Extra rows beyond total days in month (or total tasks) and extra columns beyond column F (column 6) are pruned via `trimExtraGrid()`.
+
+---
+
+### 3.2 Lists Sheet Schema (`Lists`)
+
+The `Lists` sheet acts as the single source of truth for dropdown validations and color maps.
+
+| Column # | Column Letter | Header Name | Width (px) | Alignment | Description |
+| :---: | :---: | :--- | :---: | :---: | :--- |
+| **1** | **A** | `Status` | 160 | Center | Master list of task statuses and their associated background colors. |
+
+#### Default Status Configurations:
+
+| Status Label | Hex Background | Visual Preview / Color Tone | Semantic Intent |
+| :--- | :---: | :--- | :--- |
+| `Not Started` | `#E5E7EB` | Gray | Newly added task awaiting work |
+| `Pending` | `#FEF3C7` | Amber / Soft Yellow | Task scheduled or waiting on prerequisite |
+| `In Progress` | `#DBEAFE` | Soft Blue | Actively being executed |
+| `On Hold` | `#FCE7F3` | Soft Pink | Paused / blocked by external factors |
+| `Completed` | `#DCFCE7` | Soft Green | Finished and verified |
+| `Cancelled` | `#FEE2E2` | Soft Red | Abandoned or no longer required |
+
+> [!NOTE]
+> When `applyStatusFormatting()` runs, it checks whether the `Lists` sheet exists. If present, it binds the dropdown validation rule to `Lists!A2:A` (`setAllowInvalid(false)`). Conditional formatting rules apply custom formulas (`=$F2="<Status>"`) reflecting the background color from `Lists` or fallback defaults.
+
+---
+
+## 4. Operational Workflows & Core Mechanics
+
+### 4.1 Custom Toolbar Menus (`Menu.gs`)
+
+The spreadsheet UI mounts three dedicated top-level toolbar menus:
+
+```
+1. Daily Tasks
+├── Add Task (Today)              --> showAddTaskDialog()
+├── Roll Over Yesterday's Tasks   --> rolloverYesterdayTasks()
+└── Jump to Today                 --> jumpToToday()
+
+2. Setup & Maintenance
+├── Setup / Reset Tasks Ledger    --> buildMonthlyTodoTracker()
+└── Sync Lists & Formatting       --> syncTrackerFormatting()
+
+3. Monthly Sheets
+├── Create Current Month Sheet    --> createCurrentMonthSheet()
+└── Create Next Month Sheet       --> createNextMonthSheet()
+```
+
+### 4.2 Sheet Creation & Scaffolding Lifecycle
+
+1. **`buildMonthlyTodoTracker()`**:
+   - Master setup entry point for fresh installations or resets.
+   - Creates or resets the `Lists` sheet at index 0.
+   - Generates and formats the `Tasks Ledger` sheet, populating current month days with initial daily rows.
+   - Activates `Tasks Ledger`.
+
+2. **`createCurrentMonthSheet()` & `createNextMonthSheet()`**:
+   - Safe, non-destructive initializers for monthly sub-sheets.
+   - Verifies if the target month sheet already exists before creating.
+   - Inserts the new sheet directly to the left of the `Lists` sheet.
+   - Pre-populates all calendar dates for that month, establishes frozen panes, formats columns, and applies data validations.
+
+3. **`syncTrackerFormatting()`**:
+   - Syncs formatting across `Tasks Ledger` and all sheets matching `^(0[1-9]|1[0-2])-\d{2}$`.
+   - Re-applies font family (`Roboto Mono`), font size (`10`), center alignment, column widths, status validation, and conditional formatting rules.
+   - Trims surplus blank rows and columns without touching or deleting existing task data.
+
+### 4.3 Task Insertion Engine (`Tasks.gs` & `AddTask.html`)
+
+1. **User Opens Modal (`showAddTaskDialog`)**:
+   - Evaluates `getAddTaskInitData()` to fetch:
+     - Today's date string and day name according to spreadsheet timezone (`getTodayContext`).
+     - Available status options from `Lists`.
+     - Unique project names already present in column D of the current month sheet to populate autocomplete suggestions.
+2. **Task Submission (`addTaskForToday`)**:
+   - Validates that `Task Name` is not empty.
+   - Calls `findDateRows(sheet, todayStr, tz)` to find all rows matching today's date in column A.
+   - **Blank Row Reuse:** If an existing row for today has an empty `Task Name` (column C), that row is reused.
+   - **New Row Insertion:** If all existing rows for today already contain tasks, a new row is inserted immediately after the last entry for today (`sheet.insertRowAfter(...)`).
+   - Copies styling, applies `Roboto Mono`, sets cell borders, styles date and day, and attaches status validation.
+   - Automatically shifts active selection to the newly saved task cell.
+
+### 4.4 Task Rollover Engine (`rolloverYesterdayTasks`)
+
+1. **Automatic Execution on `onOpen`**:
+   - Runs silently upon spreadsheet load (`rolloverYesterdayTasks(true)`).
+   - Can also be manually triggered via `Todo Tracker > Roll Over Yesterday's Tasks`.
+2. **Eligibility Filtering**:
+   - Identifies tasks on yesterday's date (`getYesterdayContext`) with non-empty task names and uncompleted statuses (`Pending`, `In Progress`, `Not Started`, or blank).
+   - Ignores tasks with status `Completed` or `Cancelled`.
+3. **Move Strategy & Grid Cleanliness**:
+   - Extracts eligible tasks and sorts them in descending row order.
+   - Cleans up yesterday's rows: if extra rows exist for yesterday, deletes surplus rows; if only a single row exists, clears columns C–F (`Task Name`, `Project Name`, `Notes`, `Status`) to preserve calendar integrity.
+   - Automatically provisions today's month sheet if missing.
+   - Re-inserts each task into today's date with status set to `'Pending'`, reusing empty daily rows or appending cleanly.
+4. **Cross-Month Boundary Support**:
+   - Works seamlessly across month and year transitions (e.g. November 30 to December 1, or December 31 to January 1).
+
+### 4.5 Quick Navigation (`jumpToToday`)
+
+- Calculates current date in the spreadsheet timezone.
+- Switches active sheet to current month (`MM-YY`).
+- Selects column C of the first row matching today's date.
+
+---
+
+## 5. Development & Coding Conventions
+
+- **Timezone Safety:** Never use standard `new Date().toISOString()` or native date parsing alone without accounting for Google Sheets timezone. Always call `getTodayContext(ss)` which uses `ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC'`.
+- **Batch Spreadsheets API Calls:** Minimize round trips to Google Sheets. Use `range.setValues()`, `range.setBackgrounds()`, and `range.setBorder()` over single-cell operations.
+- **Defensive Input Handling:** When trimming or reading cell values, always cast with `String(val || '').trim()`.
+- **Sheet Grid Boundaries:** After generating or modifying sheet rows and columns, execute `trimExtraGrid()` to eliminate unnecessary grid cells, maintaining spreadsheet speed and preventing visual clutter.
+- **Consistent Typography:** The designated font across all sheets and HTML dialogs is **`Roboto Mono`** (`10pt` in sheets, `13px` / `12px` in HTML).
+
+---
+
+## 6. Clasp & Deployment Guide
+
+For local development and syncing with Google Apps Script:
+
+### 6.1 Prerequisites
+```bash
+npm install -g @google/clasp
+```
+
+### 6.2 Clasp Configuration (`.clasp.json`)
+When setting up clasp in the repository or subfolder:
+```json
+{
+  "scriptId": "<YOUR_SCRIPT_ID>",
+  "rootDir": "Tasks Ledger"
+}
+```
+
+### 6.3 Useful Clasp Commands
+- `clasp login` — Authenticate clasp with Google account.
+- `clasp pull` — Fetch latest scripts from Apps Script project.
+- `clasp push` — Upload local files (`.gs` and `.html`) to Google Apps Script.
+- `clasp open` — Open the project in the Apps Script browser editor.

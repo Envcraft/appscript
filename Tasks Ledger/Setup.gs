@@ -1,14 +1,14 @@
 /**
- * Creates or resets the Lists sheet and only the current month's sheet.
+ * Creates or resets the Lists sheet and the Tasks Ledger sheet.
  */
 function buildMonthlyTodoTracker() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { year, monthIndex, monthName } = getTodayContext(ss);
+  const { year, monthIndex } = getTodayContext(ss);
 
   const listsSheet = getOrCreateSheet(ss, LISTS_SHEET_NAME, 0);
   setupListsSheet(listsSheet);
 
-  const sheet = getOrCreateSheet(ss, monthName, 0);
+  const sheet = getOrCreateSheet(ss, TASKS_SHEET_NAME, 0);
   setupMonthSheet(sheet, year, monthIndex);
 
   ss.setActiveSheet(sheet);
@@ -88,7 +88,8 @@ function syncTrackerFormatting() {
 
   const monthSheetPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
   ss.getSheets().forEach(sheet => {
-    if (!monthSheetPattern.test(sheet.getName())) return;
+    const name = sheet.getName();
+    if (name !== TASKS_SHEET_NAME && !monthSheetPattern.test(name)) return;
     const rowCount = Math.max(sheet.getLastRow(), 1);
     formatSheetColumns(sheet, rowCount);
     applyColumnWidths(sheet);
