@@ -58,8 +58,9 @@ function getYesterdayContext(ss) {
  */
 function getTasksSheet(ss, targetMonthName) {
   const name = targetMonthName || getTodayContext(ss).monthName;
+  const fallback = (typeof TASKS_SHEET_NAME !== 'undefined') ? TASKS_SHEET_NAME : 'Tasks Ledger';
   return ss.getSheetByName(name) ||
-         ss.getSheetByName('Tasks Ledger') ||
+         ss.getSheetByName(fallback) ||
          ss.getActiveSheet();
 }
 

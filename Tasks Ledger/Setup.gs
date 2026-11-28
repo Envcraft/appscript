@@ -87,9 +87,10 @@ function syncTrackerFormatting() {
   ensureListsSheet(ss);
 
   const monthSheetPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
+  const fallbackSheetName = (typeof TASKS_SHEET_NAME !== 'undefined') ? TASKS_SHEET_NAME : 'Tasks Ledger';
   ss.getSheets().forEach(sheet => {
     const name = sheet.getName();
-    if (name !== TASKS_SHEET_NAME && !monthSheetPattern.test(name)) return;
+    if (name !== fallbackSheetName && !monthSheetPattern.test(name)) return;
     const rowCount = Math.max(sheet.getLastRow(), 1);
     formatSheetColumns(sheet, rowCount);
     applyColumnWidths(sheet);

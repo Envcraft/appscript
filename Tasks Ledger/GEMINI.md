@@ -37,7 +37,7 @@
 
 | File | Primary Role | Key Functions / Constants | Description |
 | :--- | :--- | :--- | :--- |
-| [`Config.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Config.gs) | Configuration & Constants | `HEADERS`, `COLUMN_WIDTHS`, `STATUS_OPTIONS`, `COLORS`, `FONT_FAMILY`, `FONT_SIZE`, `LISTS_SHEET_NAME` | Central registry for system colors, column widths, font configurations, and default status definitions. |
+| [`Config.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Config.gs) | Configuration & Constants | `HEADERS`, `COLUMN_WIDTHS`, `STATUS_OPTIONS`, `COLORS`, `FONT_FAMILY`, `FONT_SIZE`, `LISTS_SHEET_NAME`, `TASKS_SHEET_NAME` | Central registry for system colors, column widths, font configurations, default status definitions, and fallback tasks sheet name (`Tasks Ledger`). |
 | [`Dashboard.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Dashboard.gs) | Executive Analytics | `showDashboard`, `createOrUpdateDashboard`, `collectDashboardMetrics`, `makeUnicodeProgressBar` | Modern SaaS Command Center rendering 6 KPI cards, status distribution, and project performance tables. |
 | [`DSR.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/DSR.gs) | Daily Status Reporting | `showDSRDialog`, `getDSRInitData`, `generateDSRText`, `saveDSRToSheet`, `getDSRHtmlOutput`, `getInlineDSRHtml` | Generates project-grouped DSRs by date (Completed, WIP, Blockers, Plan), calendar picker controller, and sheet logging. |
 | [`DSRDialog.html`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/DSRDialog.html) | DSR Presentation Layer | Client-side date picker, live DSR preview, copy to clipboard, and .txt export | Interactive modal dialog (600x640) with visual date selector and one-click export actions. |
