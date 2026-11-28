@@ -4,11 +4,16 @@
  */
 
 /**
- * Opens or refreshes the modern SaaS Dashboard sheet and navigates to it.
+ * Opens or refreshes the modern SaaS Dashboard sheet and launches the DSR generator sidebar.
  */
 function showDashboard() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   createOrUpdateDashboard(ss);
+  try {
+    showDSRSidebar();
+  } catch (e) {
+    // Continue if running headless
+  }
 }
 
 /**
@@ -64,7 +69,7 @@ function createOrUpdateDashboard(ss) {
 
   // Subtitle row B3:M3
   sheet.getRange('B3:M3').merge()
-    .setValue(`Real-time analytics, KPI metrics, and project progress • Last Refreshed: ${nowStr}`)
+    .setValue(`Real-time analytics & KPIs • Last Refreshed: ${nowStr} • [Generate DSR in Right Sidebar]`)
     .setBackground('#F0F4F8')
     .setFontColor('#334E68')
     .setFontFamily(FONT_FAMILY)

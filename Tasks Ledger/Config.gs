@@ -23,3 +23,10 @@ const FONT_FAMILY = 'Roboto Mono';
 const FONT_SIZE = 10;
 const LISTS_SHEET_NAME = 'Lists';
 const TASKS_SHEET_NAME = 'Tasks Ledger';
+
+const DEFAULT_PROJECTS = [
+  'Automatted Dispatch',
+  'Clinikio',
+  'XI Members',
+  'Flexscan'
+];

@@ -36,9 +36,11 @@ function getAddTaskInitData() {
   const sheet = ss.getSheetByName(monthName) || getTasksSheet(ss);
   const targetSheetName = sheet ? sheet.getName() : monthName;
 
-  // Collect existing project names across all month sheets for autocomplete suggestions
-  const monthPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
+  // Collect projects from Lists sheet plus active month sheets for autocomplete
   const projectsSet = {};
+  getProjectList(ss).forEach(p => { projectsSet[p] = true; });
+
+  const monthPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
   ss.getSheets().forEach(s => {
     const sName = s.getName();
     if (monthPattern.test(sName) || sName === 'Tasks Ledger') {
@@ -159,6 +161,7 @@ function addTaskForToday(formData) {
     formatSheetColumns(sheet, 1, targetRow);
     styleDateAndDay(sheet, targetRow, 1);
     applyStatusFormatting(sheet);
+    applyProjectFormatting(sheet);
   }
 
   ss.setActiveSheet(sheet);

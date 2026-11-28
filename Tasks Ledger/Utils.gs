@@ -117,6 +117,28 @@ function getStatusList(ss) {
 }
 
 /**
+ * Returns project names from the Lists sheet (Column B), falling back to DEFAULT_PROJECTS.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @return {string[]}
+ */
+function getProjectList(ss) {
+  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
+  if (!listsSheet || listsSheet.getLastRow() < 2) {
+    return (typeof DEFAULT_PROJECTS !== 'undefined' ? DEFAULT_PROJECTS : []).slice();
+  }
+  const lastRow = listsSheet.getLastRow();
+  const values = listsSheet.getRange(2, 2, lastRow - 1, 1).getValues();
+  const projects = [];
+  for (let i = 0; i < values.length; i++) {
+    const p = String(values[i][0] || '').trim();
+    if (p && !projects.includes(p)) {
+      projects.push(p);
+    }
+  }
+  return projects.length > 0 ? projects : (typeof DEFAULT_PROJECTS !== 'undefined' ? DEFAULT_PROJECTS : []).slice();
+}
+
+/**
  * Applies status dropdown validation (linked to the Lists sheet when present)
  * and conditional formatting rules across column F.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
@@ -147,6 +169,28 @@ function applyStatusFormatting(sheet) {
       .build();
   });
   sheet.setConditionalFormatRules(cfRules);
+}
+
+/**
+ * Applies project dropdown validation (linked to Lists!B2:B) across Column D.
+ * setAllowInvalid(true) enables choosing from the dropdown while also supporting typing custom project names.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ */
+function applyProjectFormatting(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+
+  const ss = sheet.getParent();
+  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
+  const projectRange = sheet.getRange(2, 4, lastRow - 1, 1);
+
+  const validationBuilder = SpreadsheetApp.newDataValidation().setAllowInvalid(true);
+  if (listsSheet) {
+    validationBuilder.requireValueInRange(listsSheet.getRange('B2:B'), true);
+  } else {
+    validationBuilder.requireValueInList(getProjectList(ss), true);
+  }
+  projectRange.setDataValidation(validationBuilder.build());
 }
 
 /**

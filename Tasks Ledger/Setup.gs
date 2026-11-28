@@ -72,15 +72,17 @@ function ensureListsSheet(ss) {
   if (!listsSheet) {
     listsSheet = ss.insertSheet(LISTS_SHEET_NAME, ss.getNumSheets());
   }
-  if (listsSheet.getLastRow() < 2) {
+  const lastRow = listsSheet.getLastRow();
+  const colBHeader = listsSheet.getLastColumn() >= 2 ? String(listsSheet.getRange(1, 2).getValue() || '').trim() : '';
+  if (lastRow < 2 || !colBHeader) {
     setupListsSheet(listsSheet);
   }
   return listsSheet;
 }
 
 /**
- * Ensures the Lists sheet exists and syncs font, alignments, widths, and Status dropdowns
- * across existing month sheets without clearing existing tasks.
+ * Ensures the Lists sheet exists and syncs font, alignments, widths, Status dropdowns,
+ * and Project dropdowns across existing month sheets without clearing existing tasks.
  */
 function syncTrackerFormatting() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -95,17 +97,20 @@ function syncTrackerFormatting() {
     formatSheetColumns(sheet, rowCount);
     applyColumnWidths(sheet);
     applyStatusFormatting(sheet);
+    applyProjectFormatting(sheet);
     trimExtraGrid(sheet, rowCount, HEADERS.length);
   });
 
-  ss.toast('Synced Lists, widths, alignments, and trimmed extra cells.', 'Todo Tracker', 3);
+  ss.toast('Synced Lists, Project dropdowns, widths, alignments, and trimmed grid.', 'Todo Tracker', 3);
 }
 
 /**
- * Populates the Lists sheet with the Status options used by monthly dropdowns.
+ * Populates the Lists sheet with Status options (Col A) and Projects (Col B).
+ * Preserves user-added projects if already populated.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  */
 function setupListsSheet(sheet) {
+  // Column A: Status
   sheet.getRange(1, 1)
     .setValue('Status')
     .setBackground(COLORS.navy)
@@ -126,8 +131,39 @@ function setupListsSheet(sheet) {
     .setFontFamily(FONT_FAMILY)
     .setFontSize(FONT_SIZE)
     .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
-
   sheet.setColumnWidth(1, 160);
+
+  // Column B: Projects
+  sheet.getRange(1, 2)
+    .setValue('Projects')
+    .setBackground(COLORS.navy)
+    .setFontColor(COLORS.white)
+    .setFontWeight('bold')
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle');
+
+  const lastRow = sheet.getLastRow();
+  let existingProjects = [];
+  if (lastRow > 1) {
+    existingProjects = sheet.getRange(2, 2, lastRow - 1, 1).getValues()
+      .map(r => String(r[0] || '').trim())
+      .filter(p => p.length > 0);
+  }
+
+  const projectsToSeed = existingProjects.length > 0 ? existingProjects : (typeof DEFAULT_PROJECTS !== 'undefined' ? DEFAULT_PROJECTS : ['Automatted Dispatch', 'Clinikio', 'XI Members', 'Flexscan']);
+  sheet.getRange(2, 2, projectsToSeed.length, 1)
+    .setValues(projectsToSeed.map(p => [p]))
+    .setHorizontalAlignment('left')
+    .setVerticalAlignment('middle');
+  sheet.setRowHeights(2, Math.max(STATUS_OPTIONS.length, projectsToSeed.length), 24);
+
+  const maxRows = Math.max(STATUS_OPTIONS.length, projectsToSeed.length) + 1;
+  sheet.getRange(1, 2, maxRows, 1)
+    .setFontFamily(FONT_FAMILY)
+    .setFontSize(FONT_SIZE)
+    .setBorder(true, true, true, true, true, true, COLORS.border, SpreadsheetApp.BorderStyle.SOLID);
+  sheet.setColumnWidth(2, 200);
+
   sheet.setFrozenRows(1);
 }
 
@@ -191,6 +227,7 @@ function setupMonthSheet(sheet, year, monthIndex) {
   formatSheetColumns(sheet, daysInMonth + 1);
   applyColumnWidths(sheet);
   applyStatusFormatting(sheet);
+  applyProjectFormatting(sheet);
   trimExtraGrid(sheet, daysInMonth + 1, HEADERS.length);
 
   sheet.setFrozenRows(1);

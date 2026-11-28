@@ -19,6 +19,13 @@ function onOpen() {
   } catch (err) {
     console.error('Auto rollover failed on open:', err);
   }
+
+  // Auto-launch right sidebar matching current active sheet
+  try {
+    showSidebar();
+  } catch (err) {
+    // Graceful fallback if restricted on certain view modes
+  }
 }
 
 /**
@@ -27,9 +34,10 @@ function onOpen() {
  */
 function createDailyTasksMenu(ui) {
   ui.createMenu('Daily Tasks')
-    .addItem('Add Task (Today / Past Date)', 'showAddTaskDialog')
-    .addItem('Roll Over Yesterday\'s Tasks', 'rolloverYesterdayTasks')
+    .addItem('Open Add Task Sidebar', 'showAddTaskSidebar')
+    .addItem('Add Task (Modal Dialog)', 'showAddTaskDialog')
     .addSeparator()
+    .addItem('Roll Over Yesterday\'s Tasks', 'rolloverYesterdayTasks')
     .addItem('Jump to Today', 'jumpToToday')
     .addToUi();
 }
@@ -40,7 +48,8 @@ function createDailyTasksMenu(ui) {
  */
 function createDSRMenu(ui) {
   ui.createMenu('DSR')
-    .addItem('Generate DSR (Calendar Picker)', 'showDSRDialog')
+    .addItem('Open DSR Sidebar', 'showDSRSidebar')
+    .addItem('Generate DSR (Modal Dialog)', 'showDSRDialog')
     .addToUi();
 }
 
@@ -51,6 +60,8 @@ function createDSRMenu(ui) {
 function createDashboardMenu(ui) {
   ui.createMenu('Dashboard')
     .addItem('Open / Refresh Dashboard', 'showDashboard')
+    .addItem('Open DSR Sidebar', 'showDSRSidebar')
+    .addSeparator()
     .addItem('Remove Extra Rows from Dashboard', 'trimDashboardRows')
     .addToUi();
 }
@@ -61,8 +72,8 @@ function createDashboardMenu(ui) {
  */
 function createSetupMenu(ui) {
   ui.createMenu('Setup & Maintenance')
+    .addItem('Sync Lists, Projects & Formatting', 'syncTrackerFormatting')
     .addItem('Build / Reset Current Month', 'buildMonthlyTodoTracker')
-    .addItem('Sync Lists & Formatting', 'syncTrackerFormatting')
     .addSeparator()
     .addItem('Create Current Month Sheet', 'createCurrentMonthSheet')
     .addItem('Create Next Month Sheet', 'createNextMonthSheet')
