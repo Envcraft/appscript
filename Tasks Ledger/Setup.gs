@@ -1,14 +1,14 @@
 /**
- * Creates or resets the Lists sheet and the Tasks Ledger sheet.
+ * Creates or resets the Lists sheet and the current month's sheet (e.g. '11-26').
  */
 function buildMonthlyTodoTracker() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { year, monthIndex } = getTodayContext(ss);
+  const { year, monthIndex, monthName } = getTodayContext(ss);
 
   const listsSheet = getOrCreateSheet(ss, LISTS_SHEET_NAME, 0);
   setupListsSheet(listsSheet);
 
-  const sheet = getOrCreateSheet(ss, TASKS_SHEET_NAME, 0);
+  const sheet = getOrCreateSheet(ss, monthName, 0);
   setupMonthSheet(sheet, year, monthIndex);
 
   ss.setActiveSheet(sheet);

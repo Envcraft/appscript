@@ -31,9 +31,9 @@ function getAddTaskHtmlOutput() {
  */
 function getAddTaskInitData() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { todayStr, dayName } = getTodayContext(ss);
-  const sheet = getTasksSheet(ss);
-  const sheetName = sheet ? sheet.getName() : TASKS_SHEET_NAME;
+  const { todayStr, dayName, monthName } = getTodayContext(ss);
+  const sheet = ss.getSheetByName(monthName) || getTasksSheet(ss);
+  const targetSheetName = sheet ? sheet.getName() : monthName;
 
   // Collect existing project names for autocomplete suggestions
   const projectsSet = {};
@@ -48,7 +48,7 @@ function getAddTaskInitData() {
   const statuses = getStatusList(ss);
   return {
     todayDisplay: `${todayStr} (${dayName})`,
-    monthName: sheetName,
+    monthName: targetSheetName,
     statuses: statuses,
     defaultStatus: statuses.includes('Not Started') ? 'Not Started' : (statuses[0] || 'Not Started'),
     projects: Object.keys(projectsSet).sort()
@@ -71,11 +71,11 @@ function addTaskForToday(formData) {
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { tz, todayStr, dayName } = getTodayContext(ss);
+  const { tz, todayStr, dayName, monthName } = getTodayContext(ss);
 
-  const sheet = getTasksSheet(ss);
+  let sheet = ss.getSheetByName(monthName);
   if (!sheet) {
-    throw new Error(`Sheet "${TASKS_SHEET_NAME}" not found. Run setup or create the sheet first.`);
+    sheet = ss.getSheetByName('Tasks Ledger') || createCurrentMonthSheet();
   }
 
   const targetSheetName = sheet.getName();

@@ -34,20 +34,20 @@
 
 | File | Primary Role | Key Functions / Constants | Description |
 | :--- | :--- | :--- | :--- |
-| [`Config.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Config.gs) | Configuration & Constants | `HEADERS`, `COLUMN_WIDTHS`, `STATUS_OPTIONS`, `COLORS`, `FONT_FAMILY`, `FONT_SIZE`, `LISTS_SHEET_NAME`, `TASKS_SHEET_NAME` | Central registry for system colors, column widths, font configurations, default status definitions, and primary sheet name (`Tasks Ledger`). |
+| [`Config.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Config.gs) | Configuration & Constants | `HEADERS`, `COLUMN_WIDTHS`, `STATUS_OPTIONS`, `COLORS`, `FONT_FAMILY`, `FONT_SIZE`, `LISTS_SHEET_NAME` | Central registry for system colors, column widths, font configurations, and default status definitions. |
 | [`Menu.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Menu.gs) | User Interface Navigation | `onOpen`, `createDailyTasksMenu`, `createSetupMenu`, `createMonthlySheetsMenu` | Injects three modular top-level menus (`Daily Tasks`, `Setup & Maintenance`, `Monthly Sheets`) into the Google Sheets toolbar upon spreadsheet load. |
-| [`Setup.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Setup.gs) | Scaffolding & Formatting | `buildMonthlyTodoTracker`, `createCurrentMonthSheet`, `createNextMonthSheet`, `createMonthSheet`, `ensureListsSheet`, `syncTrackerFormatting`, `setupListsSheet`, `getOrCreateSheet`, `setupMonthSheet`, `styleDateAndDay`, `trimExtraGrid`, `applyColumnWidths`, `formatSheetColumns` | Creates, formats, and resets Tasks Ledger and lists sheets; trims extra blank grid rows and columns; enforces frozen panes and typography. |
-| [`Tasks.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Tasks.gs) | Task Operations | `showAddTaskDialog`, `getAddTaskHtmlOutput`, `getInlineAddTaskHtml`, `getAddTaskInitData`, `addTaskForToday`, `rolloverYesterdayTasks` | Displays the modal dialog via multi-path probe & inline fallback, manages daily task insertion, and handles rolling over uncompleted tasks from yesterday to today. |
-| [`Utils.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Utils.gs) | Helpers & Data Validation | `getTasksSheet`, `getMonthSheetName`, `getTodayContext`, `getYesterdayContext`, `jumpToToday`, `getStatusEntries`, `getStatusList`, `applyStatusFormatting`, `findDateRows` | Resolves primary tasks sheet (`Tasks Ledger`), spreadsheet timezones and dates (today and yesterday), applies cell data validation and conditional formatting rules, and locates date rows. |
+| [`Setup.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Setup.gs) | Scaffolding & Formatting | `buildMonthlyTodoTracker`, `createCurrentMonthSheet`, `createNextMonthSheet`, `createMonthSheet`, `ensureListsSheet`, `syncTrackerFormatting`, `setupListsSheet`, `getOrCreateSheet`, `setupMonthSheet`, `styleDateAndDay`, `trimExtraGrid`, `applyColumnWidths`, `formatSheetColumns` | Creates, formats, and resets current month (`11-26`) and lists sheets; trims extra blank grid rows and columns; enforces frozen panes and typography. |
+| [`Tasks.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Tasks.gs) | Task Operations | `showAddTaskDialog`, `getAddTaskHtmlOutput`, `getInlineAddTaskHtml`, `getAddTaskInitData`, `addTaskForToday`, `rolloverYesterdayTasks` | Displays the modal dialog via multi-path probe & inline fallback, manages daily task insertion into active month sheet (`11-26`), and handles rolling over uncompleted tasks from yesterday to today. |
+| [`Utils.gs`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/Utils.gs) | Helpers & Data Validation | `getTasksSheet`, `getMonthSheetName`, `getTodayContext`, `getYesterdayContext`, `jumpToToday`, `getStatusEntries`, `getStatusList`, `applyStatusFormatting`, `findDateRows` | Resolves monthly tasks sheet (`11-26`), spreadsheet timezones and dates (today and yesterday), applies cell data validation and conditional formatting rules, and locates date rows. |
 | [`AddTask.html`](file:///home/rvkt/Documents/appscript/Tasks%20Ledger/AddTask.html) | Modal Presentation Layer | Client-side form controller, datalist bindings, async Google Script runners | Modal dialog UI (440x470) styled with `Roboto Mono`; supports rapid keyboard entry, project name auto-complete, and batch entry via "Save & Add Another". |
 
 ---
 
 ## 3. Data Schema & Spreadsheet Architecture
 
-### 3.1 Tasks Ledger Sheet Schema (`Tasks Ledger`)
+### 3.1 Monthly Sheet Schema (`MM-YY`, e.g. `11-26`)
 
-The system designates **`Tasks Ledger`** (`TASKS_SHEET_NAME`) as the central repository for daily and historical tasks. It also supports dynamic fallback to monthly sheets (`MM-YY`, e.g. `11-26`) if present.
+The system organizes daily tasks in dedicated monthly sheets named using the `MM-YY` format (e.g. **`11-26`** for November 2026, **`12-26`** for December 2026). All daily task entry, jump navigation, and rollover routines automatically resolve to the active month sheet.
 
 | Column # | Column Letter | Header Name | Width (px) | Alignment | Data Type / Format | Description |
 | :---: | :---: | :--- | :---: | :---: | :--- | :--- |
@@ -106,7 +106,7 @@ The spreadsheet UI mounts three dedicated top-level toolbar menus:
 └── Jump to Today                 --> jumpToToday()
 
 2. Setup & Maintenance
-├── Setup / Reset Tasks Ledger    --> buildMonthlyTodoTracker()
+├── Build / Reset Current Month   --> buildMonthlyTodoTracker()
 └── Sync Lists & Formatting       --> syncTrackerFormatting()
 
 3. Monthly Sheets
@@ -119,8 +119,8 @@ The spreadsheet UI mounts three dedicated top-level toolbar menus:
 1. **`buildMonthlyTodoTracker()`**:
    - Master setup entry point for fresh installations or resets.
    - Creates or resets the `Lists` sheet at index 0.
-   - Generates and formats the `Tasks Ledger` sheet, populating current month days with initial daily rows.
-   - Activates `Tasks Ledger`.
+   - Generates and formats the current month's sheet (e.g. `11-26`), populating every day of the month with initial daily rows.
+   - Activates the month sheet.
 
 2. **`createCurrentMonthSheet()` & `createNextMonthSheet()`**:
    - Safe, non-destructive initializers for monthly sub-sheets.

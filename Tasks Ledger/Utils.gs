@@ -13,38 +13,18 @@ function getMonthSheetName(year, monthIndex) {
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
  * @return {{tz: string, year: number, monthIndex: number, todayStr: string, dayName: string, monthName: string}}
  */
-/**
- * Returns the primary tasks sheet in the active spreadsheet.
- * Prioritizes TASKS_SHEET_NAME ('Tasks Ledger'), then current month sheet, then active sheet.
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
- * @return {GoogleAppsScript.Spreadsheet.Sheet}
- */
-function getTasksSheet(ss) {
-  return ss.getSheetByName(TASKS_SHEET_NAME) ||
-         ss.getSheetByName(getMonthSheetName(getTodayContext(ss).year, getTodayContext(ss).monthIndex)) ||
-         ss.getActiveSheet();
-}
-
-/**
- * Returns timezone and formatted date context for today in the active spreadsheet.
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
- * @return {{tz: string, year: number, monthIndex: number, todayStr: string, dayName: string, monthName: string, sheetName: string}}
- */
 function getTodayContext(ss) {
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
   const now = new Date();
   const year = Number(Utilities.formatDate(now, tz, 'yyyy'));
   const monthIndex = Number(Utilities.formatDate(now, tz, 'M')) - 1;
-  const ledgerSheet = ss.getSheetByName(TASKS_SHEET_NAME);
-  const activeName = ledgerSheet ? TASKS_SHEET_NAME : getMonthSheetName(year, monthIndex);
   return {
     tz: tz,
     year: year,
     monthIndex: monthIndex,
     todayStr: Utilities.formatDate(now, tz, 'yyyy-MM-dd'),
     dayName: DAY_NAMES[Number(Utilities.formatDate(now, tz, 'u')) % 7],
-    monthName: activeName,
-    sheetName: activeName
+    monthName: getMonthSheetName(year, monthIndex)
   };
 }
 
@@ -52,7 +32,7 @@ function getTodayContext(ss) {
  * Returns timezone and formatted date context for yesterday in the active spreadsheet.
  * Handles month and year rollover automatically.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
- * @return {{tz: string, year: number, monthIndex: number, dateStr: string, dayName: string, monthName: string, sheetName: string}}
+ * @return {{tz: string, year: number, monthIndex: number, dateStr: string, dayName: string, monthName: string}}
  */
 function getYesterdayContext(ss) {
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
@@ -60,26 +40,36 @@ function getYesterdayContext(ss) {
   yesterday.setDate(yesterday.getDate() - 1);
   const year = Number(Utilities.formatDate(yesterday, tz, 'yyyy'));
   const monthIndex = Number(Utilities.formatDate(yesterday, tz, 'M')) - 1;
-  const ledgerSheet = ss.getSheetByName(TASKS_SHEET_NAME);
-  const activeName = ledgerSheet ? TASKS_SHEET_NAME : getMonthSheetName(year, monthIndex);
   return {
     tz: tz,
     year: year,
     monthIndex: monthIndex,
     dateStr: Utilities.formatDate(yesterday, tz, 'yyyy-MM-dd'),
     dayName: DAY_NAMES[Number(Utilities.formatDate(yesterday, tz, 'u')) % 7],
-    monthName: activeName,
-    sheetName: activeName
+    monthName: getMonthSheetName(year, monthIndex)
   };
 }
 
 /**
- * Navigates to today's date in Tasks Ledger (or month sheet) and selects the first matching task row.
+ * Returns the active month sheet (e.g. '11-26') or fallback tasks sheet.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @param {string=} targetMonthName
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function getTasksSheet(ss, targetMonthName) {
+  const name = targetMonthName || getTodayContext(ss).monthName;
+  return ss.getSheetByName(name) ||
+         ss.getSheetByName('Tasks Ledger') ||
+         ss.getActiveSheet();
+}
+
+/**
+ * Navigates to today's date in current month sheet (e.g. '11-26') and selects the first matching task row.
  */
 function jumpToToday() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { tz, todayStr } = getTodayContext(ss);
-  const sheet = getTasksSheet(ss);
+  const { tz, todayStr, monthName } = getTodayContext(ss);
+  const sheet = ss.getSheetByName(monthName) || getTasksSheet(ss);
   if (!sheet) return;
 
   const row = findDateRows(sheet, todayStr, tz)[0] || 2;

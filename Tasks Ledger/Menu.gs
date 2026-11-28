@@ -38,7 +38,7 @@ function createDailyTasksMenu(ui) {
  */
 function createSetupMenu(ui) {
   ui.createMenu('Setup & Maintenance')
-    .addItem('Setup / Reset Tasks Ledger', 'buildMonthlyTodoTracker')
+    .addItem('Build / Reset Current Month', 'buildMonthlyTodoTracker')
     .addItem('Sync Lists & Formatting', 'syncTrackerFormatting')
     .addToUi();
 }
