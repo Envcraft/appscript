@@ -127,16 +127,17 @@ function findChronologicalInsertRow(sheet, targetDateStr, tz) {
 }
 
 /**
- * Saves multiple tasks for the same date and project in a single sheet update without shifting focus.
- * @param {{taskDate?: string, date?: string, projectName?: string, tasks?: Array<{taskName?: string, status?: string, notes?: string}>}} payload
+ * Saves multiple tasks for the same date, project, and shared status in a single sheet update without shifting focus.
+ * @param {{taskDate?: string, date?: string, projectName?: string, status?: string, tasks?: Array<{taskName?: string, status?: string, notes?: string}>}} payload
  * @return {{count: number, row: number, firstRow: number, monthName: string, date: string}}
  */
 function addMultipleTasksForProject(payload) {
+  const sharedStatus = String((payload && payload.status) || '').trim() || 'Not Started';
   const rawTasks = (payload && Array.isArray(payload.tasks)) ? payload.tasks : [];
   const cleanTasks = rawTasks
     .map(item => ({
       taskName: String((item && item.taskName) || '').trim(),
-      status: String((item && item.status) || '').trim() || 'Not Started',
+      status: String((item && item.status) || '').trim() || sharedStatus,
       notes: String((item && item.notes) || '').trim()
     }))
     .filter(item => item.taskName.length > 0);
@@ -386,7 +387,9 @@ function getInlineAddTaskHtml() {
     '      .task-row-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }\n' +
     '      .task-row-title { font-size: 10px; font-weight: 700; color: #52606d; text-transform: uppercase; }\n' +
     '      .remove-row-btn { background: none; border: none; color: #c53030; font-size: 15px; font-weight: 700; line-height: 1; padding: 0 4px; cursor: pointer; }\n' +
-    '      .task-row-grid { display: grid; grid-template-columns: 1fr 150px; gap: 8px; margin-bottom: 7px; }\n' +
+    '      .shared-grid { display: grid; grid-template-columns: 1fr 160px; gap: 8px; margin-bottom: 11px; }\n' +
+    '      .shared-grid .field { margin-bottom: 0; }\n' +
+    '      .task-row-card .row-task-name { margin-bottom: 7px; }\n' +
     '      .task-row-card textarea { min-height: 38px; }\n' +
     '      .btn-dashed { width: 100%; background: #f0f4f8; color: #243b53; border: 1px dashed #9fb3c8; margin-top: 2px; }\n' +
     '    </style>\n' +
@@ -402,9 +405,15 @@ function getInlineAddTaskHtml() {
     '          <button type="button" class="quick-btn" id="btnYesterday">Yesterday</button>\n' +
     '        </div>\n' +
     '      </div>\n' +
-    '      <div class="field">\n' +
-    '        <label for="projectName">Project Name</label>\n' +
-    '        <select id="projectName" name="projectName"><option value="">Select project...</option></select>\n' +
+    '      <div class="shared-grid">\n' +
+    '        <div class="field">\n' +
+    '          <label for="projectName">Project Name</label>\n' +
+    '          <select id="projectName" name="projectName"><option value="">Select project...</option></select>\n' +
+    '        </div>\n' +
+    '        <div class="field">\n' +
+    '          <label for="status">Status</label>\n' +
+    '          <select id="status" name="status"><option value="Not Started" selected>Not Started</option></select>\n' +
+    '        </div>\n' +
     '      </div>\n' +
     '      <div class="field">\n' +
     '        <label>Tasks <span class="required">*</span></label>\n' +
@@ -425,6 +434,7 @@ function getInlineAddTaskHtml() {
     '      const btnToday = document.getElementById("btnToday");\n' +
     '      const btnYesterday = document.getElementById("btnYesterday");\n' +
     '      const projectNameEl = document.getElementById("projectName");\n' +
+    '      const statusEl = document.getElementById("status");\n' +
     '      const taskRowsEl = document.getElementById("taskRows");\n' +
     '      const addRowBtn = document.getElementById("addRowBtn");\n' +
     '      const dateBadgeEl = document.getElementById("dateBadge");\n' +
@@ -440,8 +450,7 @@ function getInlineAddTaskHtml() {
     '      function createTaskRowCard() {\n' +
     '        const card = document.createElement("div");\n' +
     '        card.className = "task-row-card";\n' +
-    '        card.innerHTML = "<div class=\\"task-row-top\\"><span class=\\"task-row-title\\">Task</span><button type=\\"button\\" class=\\"remove-row-btn\\" title=\\"Remove task\\">&times;</button></div><div class=\\"task-row-grid\\"><input type=\\"text\\" class=\\"row-task-name\\" placeholder=\\"Enter task name\\" /><select class=\\"row-status\\"></select></div><textarea class=\\"row-notes\\" placeholder=\\"Optional notes...\\"></textarea>";\n' +
-    '        buildStatusOptions(card.querySelector(".row-status"));\n' +
+    '        card.innerHTML = "<div class=\\"task-row-top\\"><span class=\\"task-row-title\\">Task</span><button type=\\"button\\" class=\\"remove-row-btn\\" title=\\"Remove task\\">&times;</button></div><input type=\\"text\\" class=\\"row-task-name\\" placeholder=\\"Enter task name\\" /><textarea class=\\"row-notes\\" placeholder=\\"Optional notes...\\"></textarea>";\n' +
     '        card.querySelector(".remove-row-btn").onclick = () => { card.remove(); refreshTaskRowsUI(); };\n' +
     '        return card;\n' +
     '      }\n' +
@@ -453,6 +462,7 @@ function getInlineAddTaskHtml() {
     '        saveBtn.textContent = cards.length > 1 ? "Save Tasks (" + cards.length + ")" : "Save Task";\n' +
     '      }\n' +
     '      addRowBtn.addEventListener("click", function() { addTaskRow(true); });\n' +
+    '      buildStatusOptions(statusEl);\n' +
     '      resetTaskRows(false);\n' +
     '      google.script.run\n' +
     '        .withSuccessHandler(initForm)\n' +
@@ -487,7 +497,7 @@ function getInlineAddTaskHtml() {
     '        taskDateEl.addEventListener("change", function() {\n' +
     '          updateDateBadge(taskDateEl.value);\n' +
     '        });\n' +
-    '        taskRowsEl.querySelectorAll(".row-status").forEach(sel => buildStatusOptions(sel, sel.value));\n' +
+    '        buildStatusOptions(statusEl, statusEl.value);\n' +
     '        projectNameEl.innerHTML = "<option value=\\"\\">Select project...</option>";\n' +
     '        data.projects.forEach(project => {\n' +
     '          const opt = document.createElement("option");\n' +
@@ -505,7 +515,6 @@ function getInlineAddTaskHtml() {
     '        const cards = Array.from(taskRowsEl.querySelectorAll(".task-row-card"));\n' +
     '        const tasks = cards.map(card => ({\n' +
     '          taskName: card.querySelector(".row-task-name").value.trim(),\n' +
-    '          status: card.querySelector(".row-status").value || initContext.defaultStatus || "Not Started",\n' +
     '          notes: card.querySelector(".row-notes").value.trim()\n' +
     '        })).filter(t => t.taskName.length > 0);\n' +
     '        if (tasks.length === 0) {\n' +
@@ -519,6 +528,7 @@ function getInlineAddTaskHtml() {
     '        const payload = {\n' +
     '          taskDate: selectedDate,\n' +
     '          projectName: projectNameEl.value.trim(),\n' +
+    '          status: statusEl.value || initContext.defaultStatus || "Not Started",\n' +
     '          tasks: tasks\n' +
     '        };\n' +
     '        google.script.run\n' +

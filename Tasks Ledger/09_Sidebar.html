@@ -314,6 +314,13 @@
         </div>
 
         <div class="field">
+          <label for="sbStatus">Status</label>
+          <select id="sbStatus" name="sbStatus">
+            <option value="Not Started" selected>Not Started</option>
+          </select>
+        </div>
+
+        <div class="field">
           <label>Tasks <span class="required">*</span></label>
           <div id="sbTaskRows"></div>
           <button type="button" class="btn btn-dashed" id="btnAddRow">+ Add Another Task</button>
@@ -381,6 +388,7 @@
       const dsrBadge = document.getElementById('dsrBadge');
       const sbDate = document.getElementById('sbDate');
       const sbProject = document.getElementById('sbProject');
+      const sbStatus = document.getElementById('sbStatus');
       const sbTaskRows = document.getElementById('sbTaskRows');
       const btnAddRow = document.getElementById('btnAddRow');
       const taskMsg = document.getElementById('taskMsg');
@@ -396,6 +404,7 @@
       sbDate.value = clientToday;
       sbDsrDate.value = clientToday;
       updateTaskBadge(clientToday);
+      buildStatusSelectOptions(sbStatus);
       resetTaskRows(false);
 
       function buildStatusSelectOptions(selectEl, selectedValue) {
@@ -425,13 +434,9 @@
             '<input type="text" class="row-task-name" placeholder="Enter task name" />' +
           '</div>' +
           '<div class="field">' +
-            '<select class="row-status"></select>' +
-          '</div>' +
-          '<div class="field">' +
             '<textarea class="row-notes" placeholder="Optional notes..."></textarea>' +
           '</div>';
 
-        buildStatusSelectOptions(card.querySelector('.row-status'));
         card.querySelector('.remove-row-btn').onclick = () => {
           card.remove();
           refreshTaskRowsUI();
@@ -461,14 +466,6 @@
           removeBtn.style.display = cards.length > 1 ? 'inline-block' : 'none';
         });
         btnSaveTask.textContent = cards.length > 1 ? `Save Tasks (${cards.length})` : 'Save Task';
-      }
-
-      function syncRowStatusOptions() {
-        const selects = sbTaskRows.querySelectorAll('.row-status');
-        selects.forEach(sel => {
-          const prev = sel.value;
-          buildStatusSelectOptions(sel, prev);
-        });
       }
 
       btnAddRow.onclick = () => addTaskRow(true);
@@ -532,9 +529,9 @@
           }
         }
 
-        // Refresh statuses dropdowns across stacked rows without losing selections
+        // Refresh shared status dropdown without losing current selection
         if (Array.isArray(data.statuses) && data.statuses.length > 0) {
-          syncRowStatusOptions();
+          buildStatusSelectOptions(sbStatus, sbStatus.value);
         }
 
         // Wire quick date buttons
@@ -594,7 +591,6 @@
         const tasks = cards
           .map(card => ({
             taskName: card.querySelector('.row-task-name').value.trim(),
-            status: card.querySelector('.row-status').value || state.defaultStatus || 'Not Started',
             notes: card.querySelector('.row-notes').value.trim()
           }))
           .filter(t => t.taskName.length > 0);
@@ -612,6 +608,7 @@
         const payload = {
           taskDate: sbDate.value || state.todayStr,
           projectName: sbProject.value.trim(),
+          status: sbStatus.value || state.defaultStatus || 'Not Started',
           tasks: tasks
         };
 
@@ -622,6 +619,7 @@
             setTaskMessage(`Saved ${res.count} ${noun} to ${res.monthName} (Row ${res.row}).`, 'success');
             if (clearAll) {
               sbProject.value = '';
+              sbStatus.value = state.defaultStatus || 'Not Started';
             }
             resetTaskRows(true);
           })

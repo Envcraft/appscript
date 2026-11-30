@@ -176,6 +176,10 @@ function getInlineSidebarHtml() {
     '          <select id="sbProject" name="sbProject"><option value="">Select project...</option></select>\n' +
     '        </div>\n' +
     '        <div class="field">\n' +
+    '          <label for="sbStatus">Status</label>\n' +
+    '          <select id="sbStatus" name="sbStatus"><option value="Not Started" selected>Not Started</option></select>\n' +
+    '        </div>\n' +
+    '        <div class="field">\n' +
     '          <label>Tasks <span class="required">*</span></label>\n' +
     '          <div id="sbTaskRows"></div>\n' +
     '          <button type="button" class="btn btn-dashed" id="btnAddRow">+ Add Another Task</button>\n' +
@@ -216,6 +220,7 @@ function getInlineSidebarHtml() {
     '      const dsrBadge = document.getElementById("dsrBadge");\n' +
     '      const sbDate = document.getElementById("sbDate");\n' +
     '      const sbProject = document.getElementById("sbProject");\n' +
+    '      const sbStatus = document.getElementById("sbStatus");\n' +
     '      const sbTaskRows = document.getElementById("sbTaskRows");\n' +
     '      const btnAddRow = document.getElementById("btnAddRow");\n' +
     '      const taskMsg = document.getElementById("taskMsg");\n' +
@@ -236,8 +241,7 @@ function getInlineSidebarHtml() {
     '      function createTaskRowCard() {\n' +
     '        const card = document.createElement("div");\n' +
     '        card.className = "task-row-card";\n' +
-    '        card.innerHTML = "<div class=\\"task-row-top\\"><span class=\\"task-row-title\\">Task</span><button type=\\"button\\" class=\\"remove-row-btn\\" title=\\"Remove task\\">&times;</button></div><div class=\\"field\\"><input type=\\"text\\" class=\\"row-task-name\\" placeholder=\\"Enter task name\\" /></div><div class=\\"field\\"><select class=\\"row-status\\"></select></div><div class=\\"field\\"><textarea class=\\"row-notes\\" placeholder=\\"Optional notes...\\"></textarea></div>";\n' +
-    '        buildStatusSelectOptions(card.querySelector(".row-status"));\n' +
+    '        card.innerHTML = "<div class=\\"task-row-top\\"><span class=\\"task-row-title\\">Task</span><button type=\\"button\\" class=\\"remove-row-btn\\" title=\\"Remove task\\">&times;</button></div><div class=\\"field\\"><input type=\\"text\\" class=\\"row-task-name\\" placeholder=\\"Enter task name\\" /></div><div class=\\"field\\"><textarea class=\\"row-notes\\" placeholder=\\"Optional notes...\\"></textarea></div>";\n' +
     '        card.querySelector(".remove-row-btn").onclick = () => { card.remove(); refreshTaskRowsUI(); };\n' +
     '        return card;\n' +
     '      }\n' +
@@ -248,8 +252,8 @@ function getInlineSidebarHtml() {
     '        cards.forEach((card, idx) => { card.querySelector(".task-row-title").textContent = "Task #" + (idx + 1); card.querySelector(".remove-row-btn").style.display = cards.length > 1 ? "inline-block" : "none"; });\n' +
     '        btnSaveTask.textContent = cards.length > 1 ? "Save Tasks (" + cards.length + ")" : "Save Task";\n' +
     '      }\n' +
-    '      function syncRowStatusOptions() { sbTaskRows.querySelectorAll(".row-status").forEach(sel => buildStatusSelectOptions(sel, sel.value)); }\n' +
     '      btnAddRow.onclick = () => addTaskRow(true);\n' +
+    '      buildStatusSelectOptions(sbStatus);\n' +
     '      resetTaskRows(false);\n' +
     '      function switchView(view) {\n' +
     '        if (view === "dsr") {\n' +
@@ -284,7 +288,7 @@ function getInlineSidebarHtml() {
     '          data.projects.forEach(p => { const opt = document.createElement("option"); opt.value = p; opt.textContent = p; sbProject.appendChild(opt); });\n' +
     '          if (prevProject && data.projects.includes(prevProject)) sbProject.value = prevProject;\n' +
     '        }\n' +
-    '        if (Array.isArray(data.statuses) && data.statuses.length > 0) syncRowStatusOptions();\n' +
+    '        if (Array.isArray(data.statuses) && data.statuses.length > 0) buildStatusSelectOptions(sbStatus, sbStatus.value);\n' +
     '        document.getElementById("btnDateToday").onclick = () => { sbDate.value = state.todayStr; updateTaskBadge(state.todayStr); };\n' +
     '        document.getElementById("btnDateYest").onclick = () => { sbDate.value = state.yesterdayStr; updateTaskBadge(state.yesterdayStr); };\n' +
     '        document.getElementById("btnDsrToday").onclick = () => { sbDsrDate.value = state.todayStr; loadSidebarDSR(); };\n' +
@@ -305,17 +309,16 @@ function getInlineSidebarHtml() {
     '        const cards = Array.from(sbTaskRows.querySelectorAll(".task-row-card"));\n' +
     '        const tasks = cards.map(card => ({\n' +
     '          taskName: card.querySelector(".row-task-name").value.trim(),\n' +
-    '          status: card.querySelector(".row-status").value || state.defaultStatus || "Not Started",\n' +
     '          notes: card.querySelector(".row-notes").value.trim()\n' +
     '        })).filter(t => t.taskName.length > 0);\n' +
     '        if (tasks.length === 0) { setTaskMessage("At least one Task Name is required.", "error"); const fi = sbTaskRows.querySelector(".row-task-name"); if (fi) fi.focus(); return; }\n' +
     '        setTaskBusy(true); setTaskMessage("", "");\n' +
-    '        const payload = { taskDate: sbDate.value || state.todayStr, projectName: sbProject.value.trim(), tasks: tasks };\n' +
+    '        const payload = { taskDate: sbDate.value || state.todayStr, projectName: sbProject.value.trim(), status: sbStatus.value || state.defaultStatus || "Not Started", tasks: tasks };\n' +
     '        google.script.run\n' +
     '          .withSuccessHandler(res => {\n' +
     '            setTaskBusy(false);\n' +
     '            setTaskMessage("Saved " + res.count + " " + (res.count === 1 ? "task" : "tasks") + " to " + res.monthName + " (Row " + res.row + ").", "success");\n' +
-    '            if (clearAll) sbProject.value = "";\n' +
+    '            if (clearAll) { sbProject.value = ""; sbStatus.value = state.defaultStatus || "Not Started"; }\n' +
     '            resetTaskRows(true);\n' +
     '          })\n' +
     '          .withFailureHandler(err => { setTaskBusy(false); setTaskMessage(err.message || "Error saving tasks.", "error"); })\n' +
