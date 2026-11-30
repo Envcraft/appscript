@@ -9,45 +9,95 @@ function getMonthSheetName(year, monthIndex) {
 }
 
 /**
- * Returns timezone and formatted date context for today in the active spreadsheet.
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
- * @return {{tz: string, year: number, monthIndex: number, todayStr: string, dayName: string, monthName: string}}
+ * Returns true if the given 0-based weekday index (0 = Sun, 6 = Sat) is configured as an off day.
+ * @param {number} dayIndex
+ * @return {boolean}
  */
-function getTodayContext(ss) {
-  const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
-  const now = new Date();
-  const year = Number(Utilities.formatDate(now, tz, 'yyyy'));
-  const monthIndex = Number(Utilities.formatDate(now, tz, 'M')) - 1;
+function isOffDayIndex(dayIndex) {
+  return OFF_DAY_INDICES.indexOf(dayIndex) !== -1;
+}
+
+/**
+ * Returns true if the given ISO date string ('yyyy-MM-dd') falls on Saturday or Sunday.
+ * @param {string} dateStr
+ * @return {boolean}
+ */
+function isOffDayDateStr(dateStr) {
+  const parts = String(dateStr || '').trim().split('-');
+  if (parts.length !== 3) return false;
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  return !isNaN(dt.getTime()) && isOffDayIndex(dt.getDay());
+}
+
+/**
+ * Builds date metadata for a Date object in the given timezone.
+ * @param {Date} dateObj
+ * @param {string} tz
+ * @return {{tz: string, year: number, monthIndex: number, dateStr: string, todayStr: string, dayIndex: number, dayName: string, monthName: string, isOffDay: boolean}}
+ */
+function buildDateContext(dateObj, tz) {
+  const year = Number(Utilities.formatDate(dateObj, tz, 'yyyy'));
+  const monthIndex = Number(Utilities.formatDate(dateObj, tz, 'M')) - 1;
+  const dateStr = Utilities.formatDate(dateObj, tz, 'yyyy-MM-dd');
+  const dayIndex = Number(Utilities.formatDate(dateObj, tz, 'u')) % 7;
   return {
     tz: tz,
     year: year,
     monthIndex: monthIndex,
-    todayStr: Utilities.formatDate(now, tz, 'yyyy-MM-dd'),
-    dayName: DAY_NAMES[Number(Utilities.formatDate(now, tz, 'u')) % 7],
-    monthName: getMonthSheetName(year, monthIndex)
+    dateStr: dateStr,
+    todayStr: dateStr,
+    dayIndex: dayIndex,
+    dayName: DAY_NAMES[dayIndex],
+    monthName: getMonthSheetName(year, monthIndex),
+    isOffDay: isOffDayIndex(dayIndex)
   };
+}
+
+/**
+ * Returns timezone and formatted date context for today in the active spreadsheet.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @return {{tz: string, year: number, monthIndex: number, dateStr: string, todayStr: string, dayIndex: number, dayName: string, monthName: string, isOffDay: boolean}}
+ */
+function getTodayContext(ss) {
+  const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
+  return buildDateContext(new Date(), tz);
 }
 
 /**
  * Returns timezone and formatted date context for yesterday in the active spreadsheet.
  * Handles month and year rollover automatically.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
- * @return {{tz: string, year: number, monthIndex: number, dateStr: string, dayName: string, monthName: string}}
+ * @return {{tz: string, year: number, monthIndex: number, dateStr: string, todayStr: string, dayIndex: number, dayName: string, monthName: string, isOffDay: boolean}}
  */
 function getYesterdayContext(ss) {
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
-  const year = Number(Utilities.formatDate(yesterday, tz, 'yyyy'));
-  const monthIndex = Number(Utilities.formatDate(yesterday, tz, 'M')) - 1;
-  return {
-    tz: tz,
-    year: year,
-    monthIndex: monthIndex,
-    dateStr: Utilities.formatDate(yesterday, tz, 'yyyy-MM-dd'),
-    dayName: DAY_NAMES[Number(Utilities.formatDate(yesterday, tz, 'u')) % 7],
-    monthName: getMonthSheetName(year, monthIndex)
-  };
+  return buildDateContext(yesterday, tz);
+}
+
+/**
+ * Returns source date contexts (in chronological order) to scan for pending task rollover.
+ * On working days following off days (e.g. Monday), includes Friday, Saturday, and Sunday
+ * so unfinished weekday tasks and any weekend tasks roll into the current working day.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @return {Array<Object>}
+ */
+function getRolloverSourceContexts(ss) {
+  const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
+  const contexts = [];
+  const cursor = new Date();
+
+  // Always check yesterday, and keep stepping back through off days until reaching a working day
+  for (let i = 1; i <= 7; i++) {
+    cursor.setDate(cursor.getDate() - 1);
+    const ctx = buildDateContext(new Date(cursor.getTime()), tz);
+    contexts.unshift(ctx);
+    if (!ctx.isOffDay) {
+      break;
+    }
+  }
+  return contexts;
 }
 
 /**
@@ -226,6 +276,23 @@ function applyStatusFormatting(sheet) {
       .setRanges([statusRange])
       .build();
   });
+
+  // Shade Saturday & Sunday off-day rows subtly while keeping active Status colors intact
+  const lastRow = sheet.getLastRow();
+  const weekendBg = COLORS.weekendBg || '#F1F5F9';
+  cfRules.push(
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied('=OR($B2="Sat",$B2="Sun")')
+      .setBackground(weekendBg)
+      .setRanges([sheet.getRange(2, 1, lastRow - 1, 5)])
+      .build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied('=AND(OR($B2="Sat",$B2="Sun"),$F2="")')
+      .setBackground(weekendBg)
+      .setRanges([statusRange])
+      .build()
+  );
+
   sheet.setConditionalFormatRules(cfRules);
 }
 

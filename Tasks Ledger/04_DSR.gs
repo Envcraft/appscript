@@ -59,15 +59,20 @@ function generateDSRText(dateStr, ss) {
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
   const targetDateStr = dateStr || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   const displayDate = formatToDDMMYYYY(targetDateStr);
+  const isWeekend = isOffDayDateStr(targetDateStr);
+  const dateLabel = isWeekend ? `${displayDate} (Off Day)` : displayDate;
 
   const sheet = getMonthSheetForDate(targetDateStr, ss);
   if (!sheet) {
-    return `Project Name: General\nDate: ${displayDate}\n\nTasks Completed:\n- No monthly sheet found for this date.\n\nWork in Progress:\n- None\n\nBlockers / Issues:\n- None\n\nPlan for Next Working Day:\n- None`;
+    return `Project Name: General\nDate: ${dateLabel}\n\nTasks Completed:\n- No monthly sheet found for this date.\n\nWork in Progress:\n- None\n\nBlockers / Issues:\n- None\n\nPlan for Next Working Day:\n- None`;
   }
 
   const rows = findDateRows(sheet, targetDateStr, tz);
   if (!rows || rows.length === 0) {
-    return `Project Name: General\nDate: ${displayDate}\n\nTasks Completed:\n- No tasks recorded for ${displayDate} in sheet ${sheet.getName()}.\n\nWork in Progress:\n- None\n\nBlockers / Issues:\n- None\n\nPlan for Next Working Day:\n- None`;
+    const emptyMsg = isWeekend
+      ? `Off Day (Weekend) — No tasks recorded for ${displayDate}.`
+      : `No tasks recorded for ${displayDate} in sheet ${sheet.getName()}.`;
+    return `Project Name: General\nDate: ${dateLabel}\n\nTasks Completed:\n- ${emptyMsg}\n\nWork in Progress:\n- None\n\nBlockers / Issues:\n- None\n\nPlan for Next Working Day:\n- None`;
   }
 
   // Group tasks by Project Name
@@ -116,7 +121,10 @@ function generateDSRText(dateStr, ss) {
 
   const projectNames = Object.keys(projectsMap).sort();
   if (projectNames.length === 0) {
-    return `Project Name: General\nDate: ${displayDate}\n\nTasks Completed:\n- No active tasks recorded for ${displayDate}.\n\nWork in Progress:\n- None\n\nBlockers / Issues:\n- None\n\nPlan for Next Working Day:\n- None`;
+    const emptyMsg = isWeekend
+      ? `Off Day (Weekend) — No tasks recorded for ${displayDate}.`
+      : `No active tasks recorded for ${displayDate}.`;
+    return `Project Name: General\nDate: ${dateLabel}\n\nTasks Completed:\n- ${emptyMsg}\n\nWork in Progress:\n- None\n\nBlockers / Issues:\n- None\n\nPlan for Next Working Day:\n- None`;
   }
 
   const projectBlocks = projectNames.map(pName => {
@@ -127,7 +135,7 @@ function generateDSRText(dateStr, ss) {
     const plan = grp.nextDayPlan.length > 0 ? grp.nextDayPlan.map(t => `- ${t}`).join('\n') : '- None';
 
     return `Project Name: ${pName}\n` +
-           `Date: ${displayDate}\n\n` +
+           `Date: ${dateLabel}\n\n` +
            `Tasks Completed:\n${comp}\n\n` +
            `Work in Progress:\n${wip}\n\n` +
            `Blockers / Issues:\n${blk}\n\n` +

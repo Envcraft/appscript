@@ -51,7 +51,7 @@ function createDailyTasksMenu(ui) {
     .addItem('⚡ Command Center Sidebar', 'showAddTaskSidebar')
     .addItem('Add Task (Modal Dialog)', 'showAddTaskDialog')
     .addSeparator()
-    .addItem('Roll Over Yesterday\'s Tasks', 'rolloverYesterdayTasks')
+    .addItem('Roll Over Pending Tasks', 'rolloverYesterdayTasks')
     .addItem('Jump to Today', 'jumpToToday')
     .addToUi();
 }

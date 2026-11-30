@@ -34,6 +34,11 @@
         margin-bottom: 12px;
         width: 100%;
       }
+      .date-badge.off-day {
+        background: #fef3c7;
+        color: #92400e;
+        border-color: #fde68a;
+      }
       .field {
         margin-bottom: 11px;
       }
@@ -345,8 +350,10 @@
           const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           const dt = new Date(y, m - 1, d);
           const dayName = dayNames[dt.getDay()];
+          const isOffDay = dt.getDay() === 0 || dt.getDay() === 6;
           const sheetName = String(m).padStart(2, '0') + '-' + String(y).slice(-2);
-          dateBadgeEl.textContent = 'Saving to: ' + dateVal + ' (' + dayName + ') — Sheet: ' + sheetName;
+          dateBadgeEl.textContent = 'Saving to: ' + dateVal + ' (' + dayName + (isOffDay ? ' • Off Day' : '') + ') — Sheet: ' + sheetName;
+          dateBadgeEl.className = 'date-badge' + (isOffDay ? ' off-day' : '');
         }
       }
 

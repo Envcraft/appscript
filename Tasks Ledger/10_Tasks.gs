@@ -132,11 +132,13 @@ function findChronologicalInsertRow(sheet, targetDateStr, tz) {
  * @return {{count: number, row: number, firstRow: number, monthName: string, date: string}}
  */
 function addMultipleTasksForProject(payload) {
+  const sharedProject = String((payload && payload.projectName) || '').trim();
   const sharedStatus = String((payload && payload.status) || '').trim() || 'Not Started';
   const rawTasks = (payload && Array.isArray(payload.tasks)) ? payload.tasks : [];
   const cleanTasks = rawTasks
     .map(item => ({
       taskName: String((item && item.taskName) || '').trim(),
+      projectName: String((item && item.projectName) || '').trim() || sharedProject,
       status: String((item && item.status) || '').trim() || sharedStatus,
       notes: String((item && item.notes) || '').trim()
     }))
@@ -146,7 +148,6 @@ function addMultipleTasksForProject(payload) {
     throw new Error('At least one Task Name is required.');
   }
 
-  const projectName = String((payload && payload.projectName) || '').trim();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone() || 'UTC';
   const { targetDateStr, year, monthIndex, dayName, targetMonthName } =
@@ -176,7 +177,7 @@ function addMultipleTasksForProject(payload) {
   while (taskIdx < cleanTasks.length && taskIdx < blankRows.length) {
     const rowNum = blankRows[taskIdx];
     const t = cleanTasks[taskIdx];
-    sheet.getRange(rowNum, 3, 1, 4).setValues([[t.taskName, projectName, t.notes, t.status]]);
+    sheet.getRange(rowNum, 3, 1, 4).setValues([[t.taskName, t.projectName, t.notes, t.status]]);
     if (firstWrittenRow === null) firstWrittenRow = rowNum;
     lastWrittenRow = rowNum;
     taskIdx++;
@@ -191,7 +192,7 @@ function addMultipleTasksForProject(payload) {
 
     sheet.insertRowsAfter(insertAfterRow, remaining.length);
     const startInsertRow = insertAfterRow + 1;
-    const rowValues = remaining.map(t => [targetDateStr, dayName, t.taskName, projectName, t.notes, t.status]);
+    const rowValues = remaining.map(t => [targetDateStr, dayName, t.taskName, t.projectName, t.notes, t.status]);
 
     sheet.setRowHeights(startInsertRow, remaining.length, 24);
     sheet.getRange(startInsertRow, 1, remaining.length, HEADERS.length)
@@ -250,92 +251,79 @@ function saveTaskEntry(formData) {
 }
 
 /**
- * Automatically or manually moves uncompleted tasks from yesterday into today with 'Pending' status.
- * Replaces/removes the uncompleted task from yesterday so it only lives in today's section.
+ * Automatically or manually moves uncompleted tasks from previous day(s) into today with 'Pending' status.
+ * Skips automatic rollover on Saturday and Sunday (off days). On working days after a weekend
+ * (e.g. Monday), scans Friday, Saturday, and Sunday so both weekday and weekend tasks roll over.
  *
- * @param {boolean=} isSilent If true, suppresses toast notification when 0 tasks are moved (for onOpen).
- * @return {{movedCount: number}}
+ * @param {boolean=} isSilent If true, suppresses toast notifications and skips off-day auto-rollover (for onOpen).
+ * @return {{movedCount: number, skippedOffDay?: boolean}}
  */
 function rolloverYesterdayTasks(isSilent) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const todayCtx = getTodayContext(ss);
-  const yesterdayCtx = getYesterdayContext(ss);
 
-  const yesterdaySheet = ss.getSheetByName(yesterdayCtx.monthName);
-  if (!yesterdaySheet) {
-    if (!isSilent) {
-      ss.toast(`No sheet found for yesterday (${yesterdayCtx.monthName}).`, 'Todo Tracker', 3);
-    }
-    return { movedCount: 0 };
+  if (isSilent && todayCtx.isOffDay) {
+    return { movedCount: 0, skippedOffDay: true };
   }
 
-  const yesterdayRows = findDateRows(yesterdaySheet, yesterdayCtx.dateStr, todayCtx.tz);
-  if (!yesterdayRows || yesterdayRows.length === 0) {
-    if (!isSilent) {
-      ss.toast(`No rows found for yesterday (${yesterdayCtx.dateStr}).`, 'Todo Tracker', 3);
-    }
-    return { movedCount: 0 };
-  }
-
-  // Identify uncompleted tasks from yesterday (Pending, In Progress, Not Started, or blank status)
+  const sourceContexts = getRolloverSourceContexts(ss);
   const uncompletedStatuses = ['Pending', 'In Progress', 'Not Started', ''];
   const tasksToMove = [];
 
-  for (let i = 0; i < yesterdayRows.length; i++) {
-    const r = yesterdayRows[i];
-    const taskName = String(yesterdaySheet.getRange(r, 3).getValue() || '').trim();
-    if (!taskName) continue; // Skip blank base rows
+  sourceContexts.forEach(srcCtx => {
+    const srcSheet = ss.getSheetByName(srcCtx.monthName);
+    if (!srcSheet) return;
 
-    const status = String(yesterdaySheet.getRange(r, 6).getValue() || '').trim();
-    if (status === 'Completed' || status === 'Cancelled') continue;
+    const srcRows = findDateRows(srcSheet, srcCtx.dateStr, todayCtx.tz);
+    if (!srcRows || srcRows.length === 0) return;
 
-    if (uncompletedStatuses.includes(status)) {
-      tasksToMove.push({
-        row: r,
-        taskName: taskName,
-        projectName: String(yesterdaySheet.getRange(r, 4).getValue() || '').trim(),
-        notes: String(yesterdaySheet.getRange(r, 5).getValue() || '').trim()
-      });
+    for (let i = 0; i < srcRows.length; i++) {
+      const r = srcRows[i];
+      const taskName = String(srcSheet.getRange(r, 3).getValue() || '').trim();
+      if (!taskName) continue;
+
+      const status = String(srcSheet.getRange(r, 6).getValue() || '').trim();
+      if (status === 'Completed' || status === 'Cancelled') continue;
+
+      if (uncompletedStatuses.includes(status)) {
+        tasksToMove.push({
+          sheet: srcSheet,
+          dateStr: srcCtx.dateStr,
+          row: r,
+          taskName: taskName,
+          projectName: String(srcSheet.getRange(r, 4).getValue() || '').trim(),
+          notes: String(srcSheet.getRange(r, 5).getValue() || '').trim()
+        });
+      }
     }
-  }
+  });
 
   if (tasksToMove.length === 0) {
     if (!isSilent) {
-      ss.toast('No pending tasks found from yesterday.', 'Todo Tracker', 3);
+      ss.toast('No pending tasks found to roll over.', 'Todo Tracker', 3);
     }
     return { movedCount: 0 };
   }
 
-  // 1. Clean up yesterday's rows (descending order to prevent index shifting)
-  tasksToMove.sort((a, b) => b.row - a.row);
-
-  tasksToMove.forEach(item => {
-    const currentRowsForYesterday = findDateRows(yesterdaySheet, yesterdayCtx.dateStr, todayCtx.tz);
-    if (currentRowsForYesterday.length > 1) {
-      yesterdaySheet.deleteRow(item.row);
+  // 1. Clean up source rows in descending row order to prevent index shifting
+  const deleteOrder = tasksToMove.slice().sort((a, b) => b.row - a.row);
+  deleteOrder.forEach(item => {
+    const currentRowsForDate = findDateRows(item.sheet, item.dateStr, todayCtx.tz);
+    if (currentRowsForDate.length > 1) {
+      item.sheet.deleteRow(item.row);
     } else {
-      // Keep single base row to preserve calendar sequence, but clear task content
-      yesterdaySheet.getRange(item.row, 3, 1, 4).clearContent();
+      item.sheet.getRange(item.row, 3, 1, 4).clearContent();
     }
   });
 
-  // 2. Ensure today's sheet exists
-  let todaySheet = ss.getSheetByName(todayCtx.monthName);
-  if (!todaySheet) {
-    todaySheet = createCurrentMonthSheet();
-  }
-
-  // 3. Add each task to today as 'Pending' (in original order)
-  tasksToMove.reverse().forEach(task => {
-    addTaskForToday({
-      taskName: task.taskName,
-      projectName: task.projectName,
-      notes: task.notes,
-      status: 'Pending'
-    });
+  // 2. Batch-save rolled-over tasks into today as 'Pending' without shifting focus
+  addMultipleTasksForProject({
+    taskDate: todayCtx.todayStr,
+    status: 'Pending',
+    tasks: tasksToMove
   });
 
-  ss.toast(`Rolled over ${tasksToMove.length} task(s) from yesterday (${yesterdayCtx.dateStr}) to today.`, 'Todo Tracker', 4);
+  ss.toast(`Rolled over ${tasksToMove.length} task(s) into today (${todayCtx.todayStr}).`, 'Todo Tracker', 4);
   if (!isSilent) {
     try {
       showSidebar('task');
@@ -363,6 +351,7 @@ function getInlineAddTaskHtml() {
     '      * { box-sizing: border-box; }\n' +
     '      body { margin: 0; padding: 16px; font-family: "Roboto Mono", monospace; font-size: 13px; color: #1f2933; background: #ffffff; }\n' +
     '      .date-badge { display: inline-flex; align-items: center; gap: 6px; background: #f0f4f8; color: #243b53; border: 1px solid #d9e2ec; border-radius: 6px; padding: 6px 10px; font-weight: 600; font-size: 11px; margin-bottom: 12px; width: 100%; }\n' +
+    '      .date-badge.off-day { background: #fef3c7; color: #92400e; border-color: #fde68a; }\n' +
     '      .field { margin-bottom: 11px; }\n' +
     '      label { display: block; font-weight: 600; color: #334e68; margin-bottom: 4px; font-size: 11px; }\n' +
     '      .required { color: #d64545; }\n' +
@@ -478,8 +467,10 @@ function getInlineAddTaskHtml() {
     '          const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];\n' +
     '          const dt = new Date(y, m - 1, d);\n' +
     '          const dayName = dayNames[dt.getDay()];\n' +
+    '          const isOffDay = dt.getDay() === 0 || dt.getDay() === 6;\n' +
     '          const sheetName = String(m).padStart(2, "0") + "-" + String(y).slice(-2);\n' +
-    '          dateBadgeEl.textContent = "Saving to: " + dateVal + " (" + dayName + ") — Sheet: " + sheetName;\n' +
+    '          dateBadgeEl.textContent = "Saving to: " + dateVal + " (" + dayName + (isOffDay ? " • Off Day" : "") + ") — Sheet: " + sheetName;\n' +
+    '          dateBadgeEl.className = "date-badge" + (isOffDay ? " off-day" : "");\n' +
     '        }\n' +
     '      }\n' +
     '      function initForm(data) {\n' +

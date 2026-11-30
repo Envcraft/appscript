@@ -130,6 +130,7 @@ function getInlineSidebarHtml() {
     '      input[type="text"]:focus, input[type="date"]:focus, select:focus, textarea:focus { outline: none; border-color: #243b53; }\n' +
     '      textarea { resize: vertical; min-height: 52px; }\n' +
     '      .badge { display: block; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 4px; padding: 5px 8px; font-size: 10px; font-weight: 600; margin-bottom: 10px; text-align: center; }\n' +
+    '      .badge.off-day { background: #fef3c7; color: #92400e; border-color: #fde68a; }\n' +
     '      .btn { width: 100%; border: none; border-radius: 5px; padding: 8px 10px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; margin-bottom: 6px; }\n' +
     '      .btn:disabled { opacity: 0.6; cursor: not-allowed; }\n' +
     '      .btn-primary { background: #243b53; color: #ffffff; }\n' +
@@ -274,8 +275,10 @@ function getInlineSidebarHtml() {
     '          const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];\n' +
     '          const dt = new Date(y, m - 1, d);\n' +
     '          const dayName = dayNames[dt.getDay()];\n' +
+    '          const isOffDay = dt.getDay() === 0 || dt.getDay() === 6;\n' +
     '          const sheetName = String(m).padStart(2, "0") + "-" + String(y).slice(-2);\n' +
-    '          taskBadge.textContent = "Target: " + sheetName + " • " + dateVal + " (" + dayName + ")";\n' +
+    '          taskBadge.textContent = "Target: " + sheetName + " • " + dateVal + " (" + dayName + (isOffDay ? " • Off Day" : "") + ")";\n' +
+    '          taskBadge.className = "badge" + (isOffDay ? " off-day" : "");\n' +
     '        }\n' +
     '      }\n' +
     '      function initSidebar(data, isBackgroundSync) {\n' +

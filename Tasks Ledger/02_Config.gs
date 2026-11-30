@@ -1,4 +1,5 @@
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const OFF_DAY_INDICES = [0, 6]; // Sunday (0) and Saturday (6) are off days
 
 const HEADERS = ['Date', 'Day', 'Task Name', 'Project Name', 'Notes', 'Status'];
 const COLUMN_WIDTHS = [120, 60, 360, 120, 120, 120];
@@ -16,7 +17,8 @@ const COLORS = {
   navy: '#243B53',
   white: '#FFFFFF',
   mutedText: '#52606D',
-  border: '#D9E2EC'
+  border: '#D9E2EC',
+  weekendBg: '#F1F5F9'
 };
 
 const FONT_FAMILY = 'Roboto Mono';
