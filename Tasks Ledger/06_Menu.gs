@@ -89,6 +89,7 @@ function createSetupMenu(ui) {
     .addItem('⚡ Command Center Sidebar', 'showSidebar')
     .addSeparator()
     .addItem('Sync Lists, Projects & Formatting', 'syncTrackerFormatting')
+    .addItem('Create / Sync Named Lists', 'createNamedLists')
     .addItem('Build / Reset Current Month', 'buildMonthlyTodoTracker')
     .addSeparator()
     .addItem('Create Current Month Sheet', 'createCurrentMonthSheet')

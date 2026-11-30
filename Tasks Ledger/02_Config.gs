@@ -24,6 +24,11 @@ const FONT_SIZE = 10;
 const LISTS_SHEET_NAME = 'Lists';
 const TASKS_SHEET_NAME = 'Tasks Ledger';
 
+const NAMED_RANGES = {
+  statuses: 'StatusList',
+  projects: 'ProjectList'
+};
+
 const DEFAULT_PROJECTS = [
   'Automatted Dispatch',
   'Clinikio',

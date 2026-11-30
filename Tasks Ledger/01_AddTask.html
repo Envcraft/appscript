@@ -139,6 +139,59 @@
         background: #243b53;
         color: #ffffff;
       }
+      .task-rows-container {
+        max-height: 250px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+      .task-row-card {
+        background: #f8fafc;
+        border: 1px solid #cbd2d9;
+        border-radius: 6px;
+        padding: 9px;
+        margin-bottom: 8px;
+      }
+      .task-row-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+      }
+      .task-row-title {
+        font-size: 10px;
+        font-weight: 700;
+        color: #52606d;
+        text-transform: uppercase;
+      }
+      .remove-row-btn {
+        background: none;
+        border: none;
+        color: #c53030;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1;
+        padding: 0 4px;
+        cursor: pointer;
+      }
+      .task-row-grid {
+        display: grid;
+        grid-template-columns: 1fr 150px;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .task-row-card textarea {
+        min-height: 38px;
+      }
+      .btn-dashed {
+        width: 100%;
+        background: #f0f4f8;
+        color: #243b53;
+        border: 1px dashed #9fb3c8;
+        margin-top: 2px;
+      }
+      .btn-dashed:hover:not(:disabled) {
+        background: #e2e8f0;
+      }
     </style>
   </head>
   <body>
@@ -155,26 +208,16 @@
       </div>
 
       <div class="field">
-        <label for="taskName">Task Name <span class="required">*</span></label>
-        <input id="taskName" name="taskName" type="text" placeholder="Enter task name" required autofocus />
-      </div>
-
-      <div class="field">
         <label for="projectName">Project Name</label>
-        <input id="projectName" name="projectName" type="text" list="projectList" placeholder="Enter project name" />
-        <datalist id="projectList"></datalist>
-      </div>
-
-      <div class="field">
-        <label for="status">Status</label>
-        <select id="status" name="status">
-          <option value="Not Started" selected>Not Started</option>
+        <select id="projectName" name="projectName">
+          <option value="">Select project...</option>
         </select>
       </div>
 
       <div class="field">
-        <label for="notes">Notes</label>
-        <textarea id="notes" name="notes" placeholder="Optional notes..."></textarea>
+        <label>Tasks <span class="required">*</span></label>
+        <div class="task-rows-container" id="taskRows"></div>
+        <button type="button" class="btn-dashed" id="addRowBtn">+ Add Another Task</button>
       </div>
 
       <div class="message" id="msg"></div>
@@ -187,25 +230,97 @@
     </form>
 
     <script>
-      let initContext = { todayStr: '', yesterdayStr: '', monthName: '' };
+      let initContext = {
+        todayStr: '',
+        yesterdayStr: '',
+        monthName: '',
+        statuses: ['Not Started', 'Pending', 'In Progress', 'On Hold', 'Completed', 'Cancelled'],
+        defaultStatus: 'Not Started'
+      };
       const form = document.getElementById('taskForm');
       const taskDateEl = document.getElementById('taskDate');
       const btnToday = document.getElementById('btnToday');
       const btnYesterday = document.getElementById('btnYesterday');
-      const taskNameEl = document.getElementById('taskName');
       const projectNameEl = document.getElementById('projectName');
-      const statusEl = document.getElementById('status');
-      const notesEl = document.getElementById('notes');
+      const taskRowsEl = document.getElementById('taskRows');
+      const addRowBtn = document.getElementById('addRowBtn');
       const dateBadgeEl = document.getElementById('dateBadge');
-      const projectListEl = document.getElementById('projectList');
       const msgEl = document.getElementById('msg');
       const saveBtn = document.getElementById('saveBtn');
       const saveAnotherBtn = document.getElementById('saveAnotherBtn');
+
+      resetTaskRows(false);
 
       google.script.run
         .withSuccessHandler(initForm)
         .withFailureHandler(err => setMessage(err.message, 'error'))
         .getAddTaskInitData();
+
+      function buildStatusOptions(selectEl, selectedVal) {
+        const statuses = (Array.isArray(initContext.statuses) && initContext.statuses.length > 0)
+          ? initContext.statuses
+          : ['Not Started', 'Pending', 'In Progress', 'On Hold', 'Completed', 'Cancelled'];
+        const targetVal = selectedVal || initContext.defaultStatus || 'Not Started';
+        selectEl.innerHTML = '';
+        statuses.forEach(status => {
+          const opt = document.createElement('option');
+          opt.value = status;
+          opt.textContent = status;
+          if (status === targetVal) opt.selected = true;
+          selectEl.appendChild(opt);
+        });
+      }
+
+      function createTaskRowCard() {
+        const card = document.createElement('div');
+        card.className = 'task-row-card';
+        card.innerHTML =
+          '<div class="task-row-top">' +
+            '<span class="task-row-title">Task</span>' +
+            '<button type="button" class="remove-row-btn" title="Remove task">&times;</button>' +
+          '</div>' +
+          '<div class="task-row-grid">' +
+            '<input type="text" class="row-task-name" placeholder="Enter task name" />' +
+            '<select class="row-status"></select>' +
+          '</div>' +
+          '<textarea class="row-notes" placeholder="Optional notes..."></textarea>';
+
+        buildStatusOptions(card.querySelector('.row-status'));
+        card.querySelector('.remove-row-btn').onclick = () => {
+          card.remove();
+          refreshTaskRowsUI();
+        };
+        return card;
+      }
+
+      function addTaskRow(focusNew) {
+        const card = createTaskRowCard();
+        taskRowsEl.appendChild(card);
+        refreshTaskRowsUI();
+        taskRowsEl.scrollTop = taskRowsEl.scrollHeight;
+        if (focusNew) {
+          card.querySelector('.row-task-name').focus();
+        }
+      }
+
+      function resetTaskRows(focusFirst) {
+        taskRowsEl.innerHTML = '';
+        addTaskRow(focusFirst);
+      }
+
+      function refreshTaskRowsUI() {
+        const cards = taskRowsEl.querySelectorAll('.task-row-card');
+        cards.forEach((card, idx) => {
+          card.querySelector('.task-row-title').textContent = 'Task #' + (idx + 1);
+          const removeBtn = card.querySelector('.remove-row-btn');
+          removeBtn.style.display = cards.length > 1 ? 'inline-block' : 'none';
+        });
+        saveBtn.textContent = cards.length > 1 ? 'Save Tasks (' + cards.length + ')' : 'Save Task';
+      }
+
+      addRowBtn.addEventListener('click', function() {
+        addTaskRow(true);
+      });
 
       function updateDateBadge(dateVal) {
         if (!dateVal) return;
@@ -223,7 +338,7 @@
       }
 
       function initForm(data) {
-        initContext = data;
+        initContext = Object.assign({}, initContext, data);
         taskDateEl.value = data.todayStr;
         updateDateBadge(data.todayStr);
 
@@ -241,23 +356,20 @@
           updateDateBadge(taskDateEl.value);
         });
 
-        statusEl.innerHTML = '';
-        data.statuses.forEach(status => {
-          const opt = document.createElement('option');
-          opt.value = status;
-          opt.textContent = status;
-          if (status === data.defaultStatus) {
-            opt.selected = true;
-          }
-          statusEl.appendChild(opt);
+        taskRowsEl.querySelectorAll('.row-status').forEach(sel => {
+          buildStatusOptions(sel, sel.value);
         });
 
-        projectListEl.innerHTML = '';
+        projectNameEl.innerHTML = '<option value="">Select project...</option>';
         data.projects.forEach(project => {
           const opt = document.createElement('option');
           opt.value = project;
-          projectListEl.appendChild(opt);
+          opt.textContent = project;
+          projectNameEl.appendChild(opt);
         });
+
+        const firstInput = taskRowsEl.querySelector('.row-task-name');
+        if (firstInput) firstInput.focus();
       }
 
       form.addEventListener('submit', function (e) {
@@ -266,10 +378,19 @@
       });
 
       function submitTask(closeAfterSave) {
-        const taskName = taskNameEl.value.trim();
-        if (!taskName) {
-          setMessage('Please enter a Task Name.', 'error');
-          taskNameEl.focus();
+        const cards = Array.from(taskRowsEl.querySelectorAll('.task-row-card'));
+        const tasks = cards
+          .map(card => ({
+            taskName: card.querySelector('.row-task-name').value.trim(),
+            status: card.querySelector('.row-status').value || initContext.defaultStatus || 'Not Started',
+            notes: card.querySelector('.row-notes').value.trim()
+          }))
+          .filter(t => t.taskName.length > 0);
+
+        if (tasks.length === 0) {
+          setMessage('Please enter at least one Task Name.', 'error');
+          const firstInput = taskRowsEl.querySelector('.row-task-name');
+          if (firstInput) firstInput.focus();
           return;
         }
 
@@ -279,10 +400,8 @@
 
         const payload = {
           taskDate: selectedDate,
-          taskName: taskName,
           projectName: projectNameEl.value.trim(),
-          status: statusEl.value || 'Not Started',
-          notes: notesEl.value.trim()
+          tasks: tasks
         };
 
         google.script.run
@@ -291,25 +410,27 @@
             if (closeAfterSave) {
               google.script.host.close();
             } else {
-              taskNameEl.value = '';
-              projectNameEl.value = '';
-              notesEl.value = '';
-              statusEl.value = 'Not Started';
-              setMessage('Saved to ' + res.monthName + ' (' + res.date + ', Row ' + res.row + ').', 'success');
-              taskNameEl.focus();
+              resetTaskRows(true);
+              const noun = res.count === 1 ? 'task' : 'tasks';
+              setMessage('Saved ' + res.count + ' ' + noun + ' to ' + res.monthName + ' (' + res.date + ', Row ' + res.row + ').', 'success');
             }
           })
           .withFailureHandler(err => {
             setBusy(false);
-            setMessage(err.message || 'Failed to save task.', 'error');
+            setMessage(err.message || 'Failed to save tasks.', 'error');
           })
-          .addTaskForToday(payload);
+          .addMultipleTasksForProject(payload);
       }
 
       function setBusy(isBusy) {
         saveBtn.disabled = isBusy;
         saveAnotherBtn.disabled = isBusy;
-        saveBtn.textContent = isBusy ? 'Saving...' : 'Save Task';
+        addRowBtn.disabled = isBusy;
+        if (isBusy) {
+          saveBtn.textContent = 'Saving...';
+        } else {
+          refreshTaskRowsUI();
+        }
       }
 
       function setMessage(text, type) {

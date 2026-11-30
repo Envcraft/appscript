@@ -84,17 +84,39 @@ function jumpToToday() {
 }
 
 /**
- * Returns status entries ({label, bg}) from the Lists sheet, or defaults from Config.gs.
+ * Returns the Range backing a Lists column via its Named Range first, falling back to Lists A1 notation.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @param {string} namedRangeName
+ * @param {string} fallbackA1Range
+ * @return {GoogleAppsScript.Range|null}
+ */
+function getListSourceRange(ss, namedRangeName, fallbackA1Range) {
+  const namedRange = ss.getRangeByName(namedRangeName);
+  if (namedRange) return namedRange;
+  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
+  return listsSheet ? listsSheet.getRange(fallbackA1Range) : null;
+}
+
+/**
+ * Returns status entries ({label, bg}) from the StatusList named range / Lists sheet, or defaults from Config.gs.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
  * @return {Array<{label: string, bg: string}>}
  */
 function getStatusEntries(ss) {
-  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
-  if (!listsSheet || listsSheet.getLastRow() < 2) {
+  const sourceRange = getListSourceRange(ss, NAMED_RANGES.statuses, 'A2:A');
+  if (!sourceRange) {
     return STATUS_OPTIONS;
   }
 
-  const range = listsSheet.getRange(2, 1, listsSheet.getLastRow() - 1, 1);
+  const sheet = sourceRange.getSheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    return STATUS_OPTIONS;
+  }
+
+  const startRow = sourceRange.getRow();
+  const rowCount = Math.max(lastRow - startRow + 1, 1);
+  const range = sheet.getRange(startRow, sourceRange.getColumn(), rowCount, 1);
   const values = range.getValues();
   const backgrounds = range.getBackgrounds();
   const entries = [];
@@ -122,17 +144,25 @@ function getStatusList(ss) {
 }
 
 /**
- * Returns project names from the Lists sheet (Column B), falling back to DEFAULT_PROJECTS.
+ * Returns project names from the ProjectList named range / Lists sheet, falling back to DEFAULT_PROJECTS.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
  * @return {string[]}
  */
 function getProjectList(ss) {
-  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
-  if (!listsSheet || listsSheet.getLastRow() < 2) {
-    return (typeof DEFAULT_PROJECTS !== 'undefined' ? DEFAULT_PROJECTS : []).slice();
+  const fallbackProjects = (typeof DEFAULT_PROJECTS !== 'undefined' ? DEFAULT_PROJECTS : []).slice();
+  const sourceRange = getListSourceRange(ss, NAMED_RANGES.projects, 'B2:B');
+  if (!sourceRange) {
+    return fallbackProjects;
   }
-  const lastRow = listsSheet.getLastRow();
-  const values = listsSheet.getRange(2, 2, lastRow - 1, 1).getValues();
+
+  const sheet = sourceRange.getSheet();
+  const lastRow = sheet.getLastRow();
+  const startRow = sourceRange.getRow();
+  if (lastRow < startRow) {
+    return fallbackProjects;
+  }
+
+  const values = sheet.getRange(startRow, sourceRange.getColumn(), lastRow - startRow + 1, 1).getValues();
   const projects = [];
   for (let i = 0; i < values.length; i++) {
     const p = String(values[i][0] || '').trim();
@@ -140,29 +170,52 @@ function getProjectList(ss) {
       projects.push(p);
     }
   }
-  return projects.length > 0 ? projects : (typeof DEFAULT_PROJECTS !== 'undefined' ? DEFAULT_PROJECTS : []).slice();
+  return projects.length > 0 ? projects : fallbackProjects;
 }
 
 /**
- * Applies status dropdown validation (linked to the Lists sheet when present)
+ * Applies dropdown validation on a sheet column backed by a Named Range (with fallback to Lists or literal values).
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} colIndex 1-based column index.
+ * @param {string} namedRangeName
+ * @param {string} fallbackA1Range
+ * @param {string[]} fallbackValues
+ * @param {boolean} allowInvalid
+ * @return {GoogleAppsScript.Range}
+ */
+function applyColumnListValidation(sheet, colIndex, namedRangeName, fallbackA1Range, fallbackValues, allowInvalid) {
+  const lastRow = sheet.getLastRow();
+  const targetRange = sheet.getRange(2, colIndex, lastRow - 1, 1);
+  const ss = sheet.getParent();
+  const sourceRange = getListSourceRange(ss, namedRangeName, fallbackA1Range);
+
+  const validationBuilder = SpreadsheetApp.newDataValidation().setAllowInvalid(allowInvalid);
+  if (sourceRange) {
+    validationBuilder.requireValueInRange(sourceRange, true);
+  } else {
+    validationBuilder.requireValueInList(fallbackValues, true);
+  }
+  targetRange.setDataValidation(validationBuilder.build());
+  return targetRange;
+}
+
+/**
+ * Applies status dropdown validation (linked to the StatusList named range / Lists sheet)
  * and conditional formatting rules across column F.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  */
 function applyStatusFormatting(sheet) {
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return;
+  if (sheet.getLastRow() < 2) return;
 
   const ss = sheet.getParent();
-  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
-  const statusRange = sheet.getRange(2, 6, lastRow - 1, 1);
-
-  const validationBuilder = SpreadsheetApp.newDataValidation().setAllowInvalid(false);
-  if (listsSheet) {
-    validationBuilder.requireValueInRange(listsSheet.getRange('A2:A'), true);
-  } else {
-    validationBuilder.requireValueInList(getStatusList(ss), true);
-  }
-  statusRange.setDataValidation(validationBuilder.build());
+  const statusRange = applyColumnListValidation(
+    sheet,
+    6,
+    NAMED_RANGES.statuses,
+    'A2:A',
+    getStatusList(ss),
+    false
+  );
 
   const statusEntries = getStatusEntries(ss);
   const cfRules = statusEntries.map(opt => {
@@ -177,25 +230,22 @@ function applyStatusFormatting(sheet) {
 }
 
 /**
- * Applies project dropdown validation (linked to Lists!B2:B) across Column D.
+ * Applies project dropdown validation (linked to the ProjectList named range / Lists!B2:B) across Column D.
  * setAllowInvalid(true) enables choosing from the dropdown while also supporting typing custom project names.
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  */
 function applyProjectFormatting(sheet) {
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return;
+  if (sheet.getLastRow() < 2) return;
 
   const ss = sheet.getParent();
-  const listsSheet = ss.getSheetByName(LISTS_SHEET_NAME);
-  const projectRange = sheet.getRange(2, 4, lastRow - 1, 1);
-
-  const validationBuilder = SpreadsheetApp.newDataValidation().setAllowInvalid(true);
-  if (listsSheet) {
-    validationBuilder.requireValueInRange(listsSheet.getRange('B2:B'), true);
-  } else {
-    validationBuilder.requireValueInList(getProjectList(ss), true);
-  }
-  projectRange.setDataValidation(validationBuilder.build());
+  applyColumnListValidation(
+    sheet,
+    4,
+    NAMED_RANGES.projects,
+    'B2:B',
+    getProjectList(ss),
+    true
+  );
 }
 
 /**

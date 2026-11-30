@@ -46,28 +46,38 @@ function createNextMonthSheet() {
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
  * @param {number} year
  * @param {number} monthIndex Zero-based month index (0 = January).
+ * @param {boolean=} keepFocus If true, restores the previously active sheet instead of focusing the new sheet.
  * @return {GoogleAppsScript.Spreadsheet.Sheet}
  */
-function createMonthSheet(ss, year, monthIndex) {
+function createMonthSheet(ss, year, monthIndex, keepFocus) {
+  const previousSheet = keepFocus ? ss.getActiveSheet() : null;
   const listsSheet = ensureListsSheet(ss);
   const monthName = getMonthSheetName(year, monthIndex);
 
   let sheet = ss.getSheetByName(monthName);
   if (sheet) {
-    ss.setActiveSheet(sheet);
-    ss.toast(`Sheet "${monthName}" already exists.`, 'Todo Tracker', 3);
+    if (!keepFocus) {
+      ss.setActiveSheet(sheet);
+      ss.toast(`Sheet "${monthName}" already exists.`, 'Todo Tracker', 3);
+    }
     return sheet;
   }
 
   const insertIndex = Math.max(listsSheet.getIndex() - 1, 0);
   sheet = ss.insertSheet(monthName, insertIndex);
   setupMonthSheet(sheet, year, monthIndex);
-  ss.setActiveSheet(sheet);
-  ss.toast(`Created "${monthName}".`, 'Todo Tracker', 3);
-  try {
-    showSidebar('task');
-  } catch (e) {
-    // Continue if running headless
+  if (keepFocus) {
+    if (previousSheet) {
+      ss.setActiveSheet(previousSheet);
+    }
+  } else {
+    ss.setActiveSheet(sheet);
+    ss.toast(`Created "${monthName}".`, 'Todo Tracker', 3);
+    try {
+      showSidebar('task');
+    } catch (e) {
+      // Continue if running headless
+    }
   }
   return sheet;
 }
@@ -91,12 +101,49 @@ function ensureListsSheet(ss) {
 }
 
 /**
+ * Creates or updates Google Sheets named ranges (StatusList, ProjectList) from the Lists sheet.
+ */
+function createNamedLists() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const listsSheet = ensureListsSheet(ss);
+  syncNamedRanges(ss, listsSheet);
+  ss.toast(`Named lists synced: ${NAMED_RANGES.statuses}, ${NAMED_RANGES.projects}`, 'Todo Tracker', 3);
+}
+
+/**
+ * Syncs StatusList (Lists!A2:A) and ProjectList (Lists!B2:B) named ranges on the spreadsheet.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} listsSheet
+ */
+function syncNamedRanges(ss, listsSheet) {
+  if (!ss || !listsSheet) return;
+  upsertNamedRange(ss, NAMED_RANGES.statuses, listsSheet.getRange('A2:A'));
+  upsertNamedRange(ss, NAMED_RANGES.projects, listsSheet.getRange('B2:B'));
+}
+
+/**
+ * Creates or updates a single named range by name.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @param {string} name
+ * @param {GoogleAppsScript.Range} range
+ */
+function upsertNamedRange(ss, name, range) {
+  const existing = ss.getNamedRanges().find(nr => nr.getName() === name);
+  if (existing) {
+    existing.setRange(range);
+  } else {
+    ss.setNamedRange(name, range);
+  }
+}
+
+/**
  * Ensures the Lists sheet exists and syncs font, alignments, widths, Status dropdowns,
  * and Project dropdowns across existing month sheets without clearing existing tasks.
  */
 function syncTrackerFormatting() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ensureListsSheet(ss);
+  const listsSheet = ensureListsSheet(ss);
+  syncNamedRanges(ss, listsSheet);
 
   const monthSheetPattern = /^(0[1-9]|1[0-2])-\d{2}$/;
   const fallbackSheetName = (typeof TASKS_SHEET_NAME !== 'undefined') ? TASKS_SHEET_NAME : 'Tasks Ledger';
@@ -180,6 +227,7 @@ function setupListsSheet(sheet) {
   sheet.setColumnWidth(2, 200);
 
   sheet.setFrozenRows(1);
+  syncNamedRanges(sheet.getParent(), sheet);
 }
 
 /**

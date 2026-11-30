@@ -214,6 +214,54 @@
       .msg.success {
         color: #2f855a;
       }
+      /* Stacked task rows */
+      .task-row-card {
+        background: #ffffff;
+        border: 1px solid #cbd2d9;
+        border-radius: 6px;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      .task-row-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+      }
+      .task-row-title {
+        font-size: 10px;
+        font-weight: 700;
+        color: #52606d;
+        text-transform: uppercase;
+      }
+      .remove-row-btn {
+        background: none;
+        border: none;
+        color: #c53030;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1;
+        padding: 0 4px;
+        cursor: pointer;
+      }
+      .task-row-card .field {
+        margin-bottom: 7px;
+      }
+      .task-row-card .field:last-child {
+        margin-bottom: 0;
+      }
+      .task-row-card textarea {
+        min-height: 38px;
+      }
+      .btn-dashed {
+        background: #f0f4f8;
+        color: #243b53;
+        border: 1px dashed #9fb3c8;
+        margin-bottom: 8px;
+      }
+      .btn-dashed:hover:not(:disabled) {
+        background: #e2e8f0;
+      }
       /* DSR specific */
       .dsr-preview-box {
         width: 100%;
@@ -259,26 +307,16 @@
         </div>
 
         <div class="field">
-          <label for="sbTaskName">Task Name <span class="required">*</span></label>
-          <input id="sbTaskName" name="sbTaskName" type="text" placeholder="Enter task name" required autofocus />
-        </div>
-
-        <div class="field">
           <label for="sbProject">Project</label>
-          <input id="sbProject" name="sbProject" type="text" list="sbProjectList" placeholder="Select or type project..." />
-          <datalist id="sbProjectList"></datalist>
-        </div>
-
-        <div class="field">
-          <label for="sbStatus">Status</label>
-          <select id="sbStatus" name="sbStatus">
-            <option value="Not Started" selected>Not Started</option>
+          <select id="sbProject" name="sbProject">
+            <option value="">Select project...</option>
           </select>
         </div>
 
         <div class="field">
-          <label for="sbNotes">Notes</label>
-          <textarea id="sbNotes" name="sbNotes" placeholder="Optional notes..."></textarea>
+          <label>Tasks <span class="required">*</span></label>
+          <div id="sbTaskRows"></div>
+          <button type="button" class="btn btn-dashed" id="btnAddRow">+ Add Another Task</button>
         </div>
 
         <div class="msg" id="taskMsg"></div>
@@ -305,10 +343,7 @@
 
       <textarea id="sbDsrText" class="dsr-preview-box" placeholder="Click 'Generate DSR Report' to preview text..."></textarea>
 
-      <div class="action-row">
-        <button type="button" class="btn btn-success" id="btnCopyDsr" onclick="copySidebarDSR()">📋 Copy</button>
-        <button type="button" class="btn btn-secondary" id="btnSaveDsrSheet" onclick="saveSidebarDSRToSheet()">💾 Log Sheet</button>
-      </div>
+      <button type="button" class="btn btn-success" id="btnCopyDsr" onclick="copySidebarDSR()">📋 Copy</button>
 
       <div class="msg" id="dsrMsg"></div>
     </div>
@@ -345,11 +380,9 @@
       const taskBadge = document.getElementById('taskBadge');
       const dsrBadge = document.getElementById('dsrBadge');
       const sbDate = document.getElementById('sbDate');
-      const sbTaskName = document.getElementById('sbTaskName');
       const sbProject = document.getElementById('sbProject');
-      const sbProjectList = document.getElementById('sbProjectList');
-      const sbStatus = document.getElementById('sbStatus');
-      const sbNotes = document.getElementById('sbNotes');
+      const sbTaskRows = document.getElementById('sbTaskRows');
+      const btnAddRow = document.getElementById('btnAddRow');
       const taskMsg = document.getElementById('taskMsg');
       const btnSaveTask = document.getElementById('btnSaveTask');
       const btnSaveAnother = document.getElementById('btnSaveAnother');
@@ -358,12 +391,87 @@
       const dsrMsg = document.getElementById('dsrMsg');
       const btnGenDsr = document.getElementById('btnGenDsr');
       const btnCopyDsr = document.getElementById('btnCopyDsr');
-      const btnSaveDsrSheet = document.getElementById('btnSaveDsrSheet');
 
-      // Pre-set inputs immediately so sidebar is never blank
+      // Pre-set inputs and first task row immediately so sidebar is never blank
       sbDate.value = clientToday;
       sbDsrDate.value = clientToday;
       updateTaskBadge(clientToday);
+      resetTaskRows(false);
+
+      function buildStatusSelectOptions(selectEl, selectedValue) {
+        const statuses = (Array.isArray(state.statuses) && state.statuses.length > 0)
+          ? state.statuses
+          : ['Not Started', 'Pending', 'In Progress', 'On Hold', 'Completed', 'Cancelled'];
+        const targetVal = selectedValue || state.defaultStatus || 'Not Started';
+        selectEl.innerHTML = '';
+        statuses.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          if (s === targetVal) opt.selected = true;
+          selectEl.appendChild(opt);
+        });
+      }
+
+      function createTaskRowCard() {
+        const card = document.createElement('div');
+        card.className = 'task-row-card';
+        card.innerHTML =
+          '<div class="task-row-top">' +
+            '<span class="task-row-title">Task</span>' +
+            '<button type="button" class="remove-row-btn" title="Remove task">&times;</button>' +
+          '</div>' +
+          '<div class="field">' +
+            '<input type="text" class="row-task-name" placeholder="Enter task name" />' +
+          '</div>' +
+          '<div class="field">' +
+            '<select class="row-status"></select>' +
+          '</div>' +
+          '<div class="field">' +
+            '<textarea class="row-notes" placeholder="Optional notes..."></textarea>' +
+          '</div>';
+
+        buildStatusSelectOptions(card.querySelector('.row-status'));
+        card.querySelector('.remove-row-btn').onclick = () => {
+          card.remove();
+          refreshTaskRowsUI();
+        };
+        return card;
+      }
+
+      function addTaskRow(focusNew) {
+        const card = createTaskRowCard();
+        sbTaskRows.appendChild(card);
+        refreshTaskRowsUI();
+        if (focusNew) {
+          card.querySelector('.row-task-name').focus();
+        }
+      }
+
+      function resetTaskRows(focusFirst) {
+        sbTaskRows.innerHTML = '';
+        addTaskRow(focusFirst);
+      }
+
+      function refreshTaskRowsUI() {
+        const cards = sbTaskRows.querySelectorAll('.task-row-card');
+        cards.forEach((card, idx) => {
+          card.querySelector('.task-row-title').textContent = `Task #${idx + 1}`;
+          const removeBtn = card.querySelector('.remove-row-btn');
+          removeBtn.style.display = cards.length > 1 ? 'inline-block' : 'none';
+        });
+        btnSaveTask.textContent = cards.length > 1 ? `Save Tasks (${cards.length})` : 'Save Task';
+      }
+
+      function syncRowStatusOptions() {
+        const selects = sbTaskRows.querySelectorAll('.row-status');
+        selects.forEach(sel => {
+          const prev = sel.value;
+          buildStatusSelectOptions(sel, prev);
+        });
+      }
+
+      btnAddRow.onclick = () => addTaskRow(true);
 
       function switchView(view) {
         if (view === 'dsr') {
@@ -379,7 +487,8 @@
           panelTask.classList.add('active');
           tabBtnDSR.classList.remove('active');
           tabBtnTask.classList.add('active');
-          sbTaskName.focus();
+          const firstInput = sbTaskRows.querySelector('.row-task-name');
+          if (firstInput) firstInput.focus();
         }
       }
 
@@ -398,36 +507,34 @@
         }
       }
 
-      function initSidebar(data) {
+      function initSidebar(data, isBackgroundSync) {
         if (!data) return;
         state = Object.assign({}, state, data);
 
-        if (data.todayStr) {
+        if (!isBackgroundSync && data.todayStr) {
           sbDate.value = data.todayStr;
           sbDsrDate.value = data.todayStr;
           updateTaskBadge(data.todayStr);
         }
 
-        // Populate projects datalist
+        // Populate projects dropdown
         if (Array.isArray(data.projects)) {
-          sbProjectList.innerHTML = '';
+          const prevProject = sbProject.value;
+          sbProject.innerHTML = '<option value="">Select project...</option>';
           data.projects.forEach(p => {
             const opt = document.createElement('option');
             opt.value = p;
-            sbProjectList.appendChild(opt);
+            opt.textContent = p;
+            sbProject.appendChild(opt);
           });
+          if (prevProject && data.projects.includes(prevProject)) {
+            sbProject.value = prevProject;
+          }
         }
 
-        // Populate statuses dropdown
+        // Refresh statuses dropdowns across stacked rows without losing selections
         if (Array.isArray(data.statuses) && data.statuses.length > 0) {
-          sbStatus.innerHTML = '';
-          data.statuses.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s;
-            opt.textContent = s;
-            if (s === data.defaultStatus) opt.selected = true;
-            sbStatus.appendChild(opt);
-          });
+          syncRowStatusOptions();
         }
 
         // Wire quick date buttons
@@ -450,18 +557,20 @@
 
         sbDate.onchange = () => updateTaskBadge(sbDate.value);
 
-        // Switch to recommended view based on sheet or requestedTab
-        if (data.initialView === 'dsr' || data.activeSheetName === 'Dashboard') {
-          switchView('dsr');
-        } else {
-          switchView('task');
+        // Switch to recommended view on initial load only
+        if (!isBackgroundSync) {
+          if (data.initialView === 'dsr' || data.activeSheetName === 'Dashboard') {
+            switchView('dsr');
+          } else {
+            switchView('task');
+          }
         }
       }
 
       function syncActiveSheet(showNotification) {
         google.script.run
           .withSuccessHandler(data => {
-            initSidebar(data);
+            initSidebar(data, !showNotification);
             if (showNotification) {
               setTaskMessage('Synced with sheet: ' + data.activeSheetName, 'success');
             }
@@ -481,10 +590,19 @@
       };
 
       function saveTaskFromSidebar(clearAll) {
-        const taskName = sbTaskName.value.trim();
-        if (!taskName) {
-          setTaskMessage('Task Name is required.', 'error');
-          sbTaskName.focus();
+        const cards = Array.from(sbTaskRows.querySelectorAll('.task-row-card'));
+        const tasks = cards
+          .map(card => ({
+            taskName: card.querySelector('.row-task-name').value.trim(),
+            status: card.querySelector('.row-status').value || state.defaultStatus || 'Not Started',
+            notes: card.querySelector('.row-notes').value.trim()
+          }))
+          .filter(t => t.taskName.length > 0);
+
+        if (tasks.length === 0) {
+          setTaskMessage('At least one Task Name is required.', 'error');
+          const firstInput = sbTaskRows.querySelector('.row-task-name');
+          if (firstInput) firstInput.focus();
           return;
         }
 
@@ -493,35 +611,36 @@
 
         const payload = {
           taskDate: sbDate.value || state.todayStr,
-          taskName: taskName,
           projectName: sbProject.value.trim(),
-          status: sbStatus.value || 'Not Started',
-          notes: sbNotes.value.trim()
+          tasks: tasks
         };
 
         google.script.run
           .withSuccessHandler(res => {
             setTaskBusy(false);
-            setTaskMessage(`Saved to ${res.monthName} (Row ${res.row}).`, 'success');
-            sbTaskName.value = '';
-            sbNotes.value = '';
+            const noun = res.count === 1 ? 'task' : 'tasks';
+            setTaskMessage(`Saved ${res.count} ${noun} to ${res.monthName} (Row ${res.row}).`, 'success');
             if (clearAll) {
               sbProject.value = '';
-              sbStatus.value = state.defaultStatus;
             }
-            sbTaskName.focus();
+            resetTaskRows(true);
           })
           .withFailureHandler(err => {
             setTaskBusy(false);
-            setTaskMessage(err.message || 'Error saving task.', 'error');
+            setTaskMessage(err.message || 'Error saving tasks.', 'error');
           })
-          .addTaskForToday(payload);
+          .addMultipleTasksForProject(payload);
       }
 
       function setTaskBusy(busy) {
         btnSaveTask.disabled = busy;
         btnSaveAnother.disabled = busy;
-        btnSaveTask.textContent = busy ? 'Saving...' : 'Save Task';
+        btnAddRow.disabled = busy;
+        if (busy) {
+          btnSaveTask.textContent = 'Saving...';
+        } else {
+          refreshTaskRowsUI();
+        }
       }
 
       function setTaskMessage(txt, type) {
@@ -565,31 +684,6 @@
           document.execCommand('copy');
           setDsrMessage('Copied via fallback!', 'success');
         });
-      }
-
-      function saveSidebarDSRToSheet() {
-        const dateVal = sbDsrDate.value || state.todayStr;
-        const text = sbDsrText.value;
-        if (!text) {
-          setDsrMessage('Generate report first.', 'error');
-          return;
-        }
-
-        btnSaveDsrSheet.disabled = true;
-        btnSaveDsrSheet.textContent = 'Saving...';
-
-        google.script.run
-          .withSuccessHandler(res => {
-            btnSaveDsrSheet.disabled = false;
-            btnSaveDsrSheet.textContent = '💾 Log Sheet';
-            setDsrMessage(`Logged to DSR sheet (Row ${res.row}).`, 'success');
-          })
-          .withFailureHandler(err => {
-            btnSaveDsrSheet.disabled = false;
-            btnSaveDsrSheet.textContent = '💾 Log Sheet';
-            setDsrMessage(err.message || 'Error saving to sheet.', 'error');
-          })
-          .saveDSRToSheet({ dateStr: dateVal, dsrText: text });
       }
 
       function setDsrMessage(txt, type) {
