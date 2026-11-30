@@ -317,14 +317,14 @@ function getInlineSidebarHtml() {
     '        google.script.run\n' +
     '          .withSuccessHandler(res => {\n' +
     '            btnGenDsr.disabled = false; btnGenDsr.textContent = "Generate DSR Report";\n' +
-    '            sbDsrText.value = res.reportText; dsrBadge.textContent = "DSR for " + res.formattedDate;\n' +
-    '            setDsrMessage("Generated report for " + res.dateStr, "success");\n' +
+    '            sbDsrText.value = (res && res.dsrText) || ""; dsrBadge.textContent = "DSR for " + ((res && res.formattedDate) || dateVal);\n' +
+    '            setDsrMessage("Generated report for " + ((res && res.formattedDate) || dateVal), "success");\n' +
     '          })\n' +
     '          .withFailureHandler(err => {\n' +
     '            btnGenDsr.disabled = false; btnGenDsr.textContent = "Generate DSR Report";\n' +
     '            setDsrMessage(err.message || "Error generating DSR.", "error");\n' +
     '          })\n' +
-    '          .generateDSRText(dateVal);\n' +
+    '          .getDSRInitData(dateVal);\n' +
     '      }\n' +
     '      function copySidebarDSR() {\n' +
     '        const text = sbDsrText.value;\n' +
@@ -347,7 +347,7 @@ function getInlineSidebarHtml() {
     '            btnSaveDsrSheet.disabled = false; btnSaveDsrSheet.textContent = "💾 Log Sheet";\n' +
     '            setDsrMessage(err.message || "Error saving to sheet.", "error");\n' +
     '          })\n' +
-    '          .saveDSRToSheet(dateVal, text);\n' +
+    '          .saveDSRToSheet({ dateStr: dateVal, dsrText: text });\n' +
     '      }\n' +
     '      function setDsrMessage(txt, type) { dsrMsg.textContent = txt; dsrMsg.className = "msg " + (type || ""); }\n' +
     '      google.script.run\n' +

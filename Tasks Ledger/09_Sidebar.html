@@ -540,16 +540,16 @@
           .withSuccessHandler(res => {
             btnGenDsr.disabled = false;
             btnGenDsr.textContent = 'Generate DSR Report';
-            sbDsrText.value = res.reportText;
-            dsrBadge.textContent = `DSR for ${res.formattedDate}`;
-            setDsrMessage(`Generated report for ${res.dateStr}`, 'success');
+            sbDsrText.value = (res && res.dsrText) || '';
+            dsrBadge.textContent = `DSR for ${(res && res.formattedDate) || dateVal}`;
+            setDsrMessage(`Generated report for ${(res && res.formattedDate) || dateVal}`, 'success');
           })
           .withFailureHandler(err => {
             btnGenDsr.disabled = false;
             btnGenDsr.textContent = 'Generate DSR Report';
             setDsrMessage(err.message || 'Error generating DSR.', 'error');
           })
-          .generateDSRText(dateVal);
+          .getDSRInitData(dateVal);
       }
 
       function copySidebarDSR() {
@@ -589,7 +589,7 @@
             btnSaveDsrSheet.textContent = '💾 Log Sheet';
             setDsrMessage(err.message || 'Error saving to sheet.', 'error');
           })
-          .saveDSRToSheet(dateVal, text);
+          .saveDSRToSheet({ dateStr: dateVal, dsrText: text });
       }
 
       function setDsrMessage(txt, type) {
