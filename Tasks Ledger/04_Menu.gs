@@ -1,9 +1,8 @@
 /**
- * Adds modular top-level menus when the spreadsheet opens:
+ * Adds a single top-level 'Tasks Ledger' menu with submenus when the spreadsheet opens:
  * 1. Daily Tasks
- * 2. DSR (Daily Status Report)
- * 3. Dashboard
- * 4. Setup & Maintenance
+ * 2. Dashboard
+ * 3. Setup & Maintenance
  *
  * Prioritizes opening the persistent Command Center sidebar immediately upon open.
  */
@@ -22,10 +21,11 @@ function onOpen(e) {
     return;
   }
 
-  createDailyTasksMenu(ui);
-  createDSRMenu(ui);
-  createDashboardMenu(ui);
-  createSetupMenu(ui);
+  ui.createMenu('Tasks Ledger')
+    .addSubMenu(createDailyTasksMenu(ui))
+    .addSubMenu(createDashboardMenu(ui))
+    .addSubMenu(createSetupMenu(ui))
+    .addToUi();
 
   // 1. Immediately launch the Command Center sidebar so it is always visible on sheet open
   try {
@@ -43,51 +43,35 @@ function onOpen(e) {
 }
 
 /**
- * Creates the Daily Tasks top-level toolbar menu.
+ * Builds the Daily Tasks submenu.
  * @param {GoogleAppsScript.Base.Ui} ui
+ * @return {GoogleAppsScript.Base.Menu}
  */
 function createDailyTasksMenu(ui) {
-  ui.createMenu('Daily Tasks')
-    .addItem('⚡ Command Center Sidebar', 'showAddTaskSidebar')
-    .addItem('Add Task (Modal Dialog)', 'showAddTaskDialog')
-    .addSeparator()
+  return ui.createMenu('Daily Tasks')
     .addItem('Roll Over Pending Tasks', 'rolloverYesterdayTasks')
-    .addItem('Jump to Today', 'jumpToToday')
-    .addToUi();
+    .addItem('Jump to Today', 'jumpToToday');
 }
 
 /**
- * Creates the DSR (Daily Status Report) top-level toolbar menu.
+ * Builds the Dashboard submenu.
  * @param {GoogleAppsScript.Base.Ui} ui
- */
-function createDSRMenu(ui) {
-  ui.createMenu('DSR')
-    .addItem('⚡ Command Center Sidebar', 'showDSRSidebar')
-    .addItem('Generate DSR (Modal Dialog)', 'showDSRDialog')
-    .addToUi();
-}
-
-/**
- * Creates the Dashboard top-level toolbar menu.
- * @param {GoogleAppsScript.Base.Ui} ui
+ * @return {GoogleAppsScript.Base.Menu}
  */
 function createDashboardMenu(ui) {
-  ui.createMenu('Dashboard')
+  return ui.createMenu('Dashboard')
     .addItem('Open / Refresh Dashboard', 'showDashboard')
-    .addItem('⚡ Command Center Sidebar', 'showDSRSidebar')
     .addSeparator()
-    .addItem('Remove Extra Rows from Dashboard', 'trimDashboardRows')
-    .addToUi();
+    .addItem('Remove Extra Rows from Dashboard', 'trimDashboardRows');
 }
 
 /**
- * Creates the Setup & Maintenance top-level toolbar menu.
+ * Builds the Setup & Maintenance submenu.
  * @param {GoogleAppsScript.Base.Ui} ui
+ * @return {GoogleAppsScript.Base.Menu}
  */
 function createSetupMenu(ui) {
-  ui.createMenu('Setup & Maintenance')
-    .addItem('⚡ Command Center Sidebar', 'showSidebar')
-    .addSeparator()
+  return ui.createMenu('Setup & Maintenance')
     .addItem('Sync Lists, Projects & Formatting', 'syncTrackerFormatting')
     .addItem('Create / Sync Named Lists', 'createNamedLists')
     .addItem('Build / Reset Current Month', 'buildMonthlyTodoTracker')
@@ -95,8 +79,7 @@ function createSetupMenu(ui) {
     .addItem('Create Current Month Sheet', 'createCurrentMonthSheet')
     .addItem('Create Next Month Sheet', 'createNextMonthSheet')
     .addSeparator()
-    .addItem('Install Always-Visible Sidebar Trigger', 'installSidebarTrigger')
-    .addToUi();
+    .addItem('Install Always-Visible Sidebar Trigger', 'installSidebarTrigger');
 }
 
 /**
